@@ -1,7 +1,7 @@
 import Icon from './Icon.jsx';
-export function Header({ onUpload }) {
+export function Header({ headerRef, onUpload }) {
   return (
-    <header className="header">
+    <header ref={headerRef} className="header">
       <a className="brand" href={import.meta.env.BASE_URL} aria-label="STEP–12 Art home">
         <img
           className="brand-icon"

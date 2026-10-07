@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Header } from './components/Layout.jsx';
 import Gallery from './components/Gallery.jsx';
+import FloatingUpload from './components/FloatingUpload.jsx';
 import ArtworkDetail from './components/ArtworkDetail.jsx';
 import SubmissionDialog from './components/SubmissionDialog.jsx';
 import useArtworks from './hooks/useArtworks.js';
@@ -8,6 +9,7 @@ import useGalleryNavigation from './hooks/useGalleryNavigation.js';
 
 export default function App() {
   const gallery = useArtworks();
+  const headerRef = useRef(null);
   const { activeTab, selectedArtist, changeTab, selectArtist } = useGalleryNavigation();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedArtwork, setSelectedArtwork] = useState(null);
@@ -21,7 +23,7 @@ export default function App() {
       <a className="skip-link" href="#gallery">
         Skip to gallery
       </a>
-      <Header onUpload={openUpload} />
+      <Header headerRef={headerRef} onUpload={openUpload} />
       <main>
         <Gallery
           artworks={gallery.artworks}
@@ -36,6 +38,7 @@ export default function App() {
           onArtworkSelect={setSelectedArtwork}
         />
       </main>
+      <FloatingUpload headerRef={headerRef} onUpload={openUpload} />
       {uploadOpen && (
         <SubmissionDialog onClose={() => setUploadOpen(false)} onUploaded={gallery.addArtwork} />
       )}

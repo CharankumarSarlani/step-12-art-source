@@ -94,10 +94,29 @@ p {
 .primary:hover {
   background: #5520aa;
 }
+
+.floating-upload {
+  position: fixed;
+  right: calc(20px + env(safe-area-inset-right, 0px));
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 16px #3d166b30;
+  transition: background 0.2s;
+}
+.floating-upload:hover {
+  background: #5520aa;
+}
 main {
   max-width: 1450px;
   margin: auto;
-  padding: 0 6% 32px;
+  padding: 0 6% 96px;
 }
 .eyebrow {
   font-size: 0.75rem;
