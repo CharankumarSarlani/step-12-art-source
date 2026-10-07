@@ -77,11 +77,6 @@ p {
   font-style: italic;
   font-size: 30px;
 }
-.header-caption {
-  font-size: 12px;
-  letter-spacing: 2px;
-  color: var(--muted);
-}
 .primary {
   text-decoration: none;
   background: var(--green);
@@ -104,13 +99,6 @@ main {
   margin: auto;
   padding: 0 6%;
 }
-.intro {
-  padding: 60px 0 48px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-}
 .eyebrow {
   font-size: 12px;
   letter-spacing: 2px;
@@ -120,55 +108,8 @@ main {
   align-items: center;
   gap: 10px;
 }
-.short-line {
-  width: 25px;
-  height: 1px;
-  background: var(--green);
-}
-h1 {
-  font-size: clamp(40px, 5vw, 69px);
-  font-weight: 500;
-  letter-spacing: -2.8px;
-  line-height: 1.18;
-  margin: 19px 0 20px;
-}
-.serif {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-weight: 400;
-  font-style: italic;
-  color: var(--green);
-}
-.heading-star {
-  font-size: 42px;
-  color: #879438;
-  vertical-align: top;
-  display: inline-block;
-  transform: rotate(15deg);
-  margin-left: 20px;
-}
-.intro p {
-  font-size: 16px;
-  line-height: 1.8;
-  color: var(--muted);
-}
-.intro-note {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  border-left: 1px solid var(--line);
-  padding: 12px 0 12px 30px;
-  flex-shrink: 0;
-}
-.intro-note p {
-  font-size: 14px;
-  line-height: 1.7;
-}
-.intro-note strong {
-  font-weight: 500;
-  color: #384738;
-}
-.note-icon {
-  color: #617448;
+.gallery-section {
+  padding-top: 32px;
 }
 .gallery-toolbar {
   border-bottom: 1px solid var(--line);
@@ -760,16 +701,11 @@ textarea {
   }
 }
 @media (max-width: 900px) {
-  .header-caption,
-  .intro-note,
   .toolbar-note {
     display: none;
   }
   .album-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .intro {
-    padding: 45px 0;
   }
   .sample-banner {
     align-items: flex-start;
@@ -784,10 +720,6 @@ textarea {
   }
   .contribution .outline {
     margin-left: 74px;
-  }
-  .heading-star {
-    font-size: 30px;
-    margin-left: 10px;
   }
 }
 @media (max-width: 600px) {
@@ -818,36 +750,28 @@ textarea {
   main {
     padding-inline: 5%;
   }
-  .intro {
-    padding: 36px 0;
-  }
   .eyebrow {
     font-size: 10px;
     letter-spacing: 1.6px;
   }
-  h1 {
-    font-size: 43px;
-    letter-spacing: -2px;
-    line-height: 1.15;
-    margin: 16px 0;
-  }
-  .heading-star {
-    display: none;
-  }
-  .intro p {
-    font-size: 14px;
+  .gallery-section {
+    padding-top: 24px;
   }
   .tabs {
-    gap: 20px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
     width: 100%;
   }
   .tabs button {
-    font-size: 13px;
-    gap: 6px;
+    justify-content: center;
+    font-size: 12px;
+    gap: 5px;
     padding-bottom: 17px;
   }
   .tabs .count {
-    font-size: 11px;
+    font-size: 10px;
+    padding-inline: 5px;
   }
   .gallery-toolbar {
     margin-bottom: 20px;

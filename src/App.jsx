@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Header, Introduction, Contribution, Footer } from './components/Layout.jsx';
+import { Header, Contribution, Footer } from './components/Layout.jsx';
 import Gallery from './components/Gallery.jsx';
 import ArtworkDetail from './components/ArtworkDetail.jsx';
 import SubmissionDialog from './components/SubmissionDialog.jsx';
@@ -28,7 +28,6 @@ export default function App() {
       </a>
       <Header onUpload={openUpload} />
       <main>
-        <Introduction />
         <Gallery
           artworks={gallery.artworks}
           loading={gallery.loading}
