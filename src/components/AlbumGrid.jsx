@@ -20,7 +20,6 @@ function AlbumCard({ album, index, onSelect }) {
             {artworkCount} {artworkCount === 1 ? 'artwork' : 'artworks'}
           </p>
         </div>
-        <Icon name="plus" />
       </div>
     </button>
   );

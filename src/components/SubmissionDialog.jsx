@@ -9,7 +9,7 @@ export default function SubmissionDialog({ onClose, onUploaded }) {
   const [image, setImage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
+  const [submittedName, setSubmittedName] = useState('');
 
   async function submit(event) {
     event.preventDefault();
@@ -23,7 +23,7 @@ export default function SubmissionDialog({ onClose, onUploaded }) {
     try {
       const artwork = await uploadArtwork(form, code);
       onUploaded(artwork);
-      setSuccess(true);
+      setSubmittedName(artwork.name);
     } catch (error) {
       setError(error.message || 'Upload failed. Please try again.');
     } finally {
@@ -35,11 +35,21 @@ export default function SubmissionDialog({ onClose, onUploaded }) {
     <Modal onClose={() => !busy && onClose()} label="submission-title">
       <span className="eyebrow">MAKE YOUR MARK</span>
       <h2 id="submission-title">
-        Share your artwork<span>.</span>
+        {submittedName ? (
+          <>
+            Thanks, {submittedName}
+            <span>!</span>
+          </>
+        ) : (
+          <>
+            Share your artwork<span>.</span>
+          </>
+        )}
       </h2>
-      {success ? (
-        <div role="status">
-          <p>Your artwork is now in the gallery. Thanks for sharing!</p>
+      {submittedName ? (
+        <div className="submission-success" role="status">
+          <p className="muted">Share your artwork.</p>
+          <p>Your artwork is now in the gallery.</p>
           <button className="primary full" onClick={onClose}>
             Back to gallery
           </button>
