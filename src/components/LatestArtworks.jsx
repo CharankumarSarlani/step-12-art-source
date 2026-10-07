@@ -49,7 +49,7 @@ export default function LatestArtworks({
         <AlbumHeading artist={selectedArtist} count={visibleArtworks.length} onBack={onBack} />
       )}
       {!artworks.length && showSampleNotice && <SampleNotice onUpload={onUpload} />}
-      <div className="art-grid">
+      <div className={selectedArtist ? 'art-grid' : 'art-grid latest-art-grid'}>
         {visibleArtworks.map((artwork, index) => (
           <ArtworkCard key={artwork.id} artwork={artwork} index={index} onOpen={onArtworkSelect} />
         ))}
