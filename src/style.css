@@ -602,6 +602,9 @@ textarea {
   width: min(950px, calc(100% - 32px));
   padding: 0;
 }
+.detail-modal .close {
+  background: transparent;
+}
 .detail-modal > img {
   width: 100%;
   max-height: 62vh;
