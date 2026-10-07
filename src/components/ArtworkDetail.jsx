@@ -5,9 +5,6 @@ export default function ArtworkDetail({ artwork, onClose }) {
     <Modal className="detail-modal" onClose={onClose} label="detail-title">
       <img src={artwork.image} alt={artwork.title} />
       <div className="detail-info">
-        <span className="eyebrow">
-          {artwork.sample ? 'INSPIRATION COLLECTION' : 'FROM OUR COLLECTIVE'}
-        </span>
         <h2 id="detail-title">{artwork.title}</h2>
         <p className="detail-artist">By {artwork.name}</p>
         <p>{artwork.description}</p>
