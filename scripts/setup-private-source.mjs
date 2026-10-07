@@ -46,6 +46,22 @@ function prepareWebsite(repository, temporaryDirectory) {
   const checkout = join(temporaryDirectory, 'website');
   run('gh', ['repo', 'clone', repository, checkout]);
   run('git', ['checkout', '-B', 'main'], { cwd: checkout });
+  // A repository description is editable; validate the files before replacing them.
+  const allowedEntries = new Set([
+    '.git',
+    '.nojekyll',
+    'README.md',
+    'LICENSE',
+    ...readdirSync(join(directory, 'dist')),
+  ]);
+  const unexpectedEntries = readdirSync(checkout).filter((entry) => !allowedEntries.has(entry));
+  if (unexpectedEntries.length) {
+    throw new Error(
+      `${repository} contains files outside the built website: ${unexpectedEntries.join(
+        ', ',
+      )}. Nothing in that repository was replaced.`,
+    );
+  }
   for (const entry of readdirSync(checkout)) {
     if (entry !== '.git') rmSync(join(checkout, entry), { recursive: true, force: true });
   }
@@ -132,10 +148,8 @@ try {
   const publicRepository = repositoryInfo(website);
   if (!publicRepository) {
     run('gh', ['repo', 'create', website, '--public', '--description', websiteDescription]);
-  } else if (publicRepository.private || publicRepository.description !== websiteDescription) {
-    throw new Error(
-      `${website} exists and is not the generated website repository. Setup stopped.`,
-    );
+  } else if (publicRepository.private) {
+    throw new Error(`${website} must be public to host the built website on GitHub Free.`);
   }
   // The renamed repository retains its variables. Always set them explicitly for retries.
   run('gh', ['variable', 'set', 'VITE_API_URL', '--repo', source, '--body', apiUrl]);
