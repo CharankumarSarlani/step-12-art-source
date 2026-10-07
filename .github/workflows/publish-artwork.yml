@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: art-gallery
@@ -17,35 +15,53 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out the website
+      - name: Check out private source
         uses: actions/checkout@v6
+        with:
+          path: source
+          persist-credentials: false
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
+          cache-dependency-path: source/package-lock.json
       - name: Install dependencies
+        working-directory: source
         run: npm ci
       - name: Run checks
+        working-directory: source
         run: |
           npm run format:check
           npm test
-      - name: Configure Pages
-        id: pages
-        uses: actions/configure-pages@v5
       - name: Build the gallery
-        run: npm run build
+        working-directory: source
+        run: |
+          test -n "$PAGES_REPOSITORY"
+          npm run build
+          touch dist/.nojekyll
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
-          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
-      - name: Upload the website
-        uses: actions/upload-pages-artifact@v4
+          PAGES_REPOSITORY: ${{ vars.PAGES_REPOSITORY }}
+          PAGES_BASE_PATH: /step-12-art/
+      - name: Check out public website
+        uses: actions/checkout@v6
         with:
-          path: dist
-      - name: Deploy GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          repository: ${{ vars.PAGES_REPOSITORY }}
+          ssh-key: ${{ secrets.PAGES_DEPLOY_KEY }}
+          ref: main
+          path: published
+      - name: Publish built files
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          rsync -a --delete --exclude='.git' source/dist/ published/
+          cd published
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish gallery ${SOURCE_SHA:0:7}"
+            git push origin main
+          fi

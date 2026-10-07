@@ -5,6 +5,41 @@ GitHub Pages hosts the website. One Neon project provides the image bucket,
 PostgreSQL database, and upload API. New submissions appear immediately,
 without redeploying. Interns use a shared upload code; they do not need accounts.
 
+## Private source, public website
+
+The source lives in the private **step-12-art-source** repository. Its Actions
+workflow checks and builds the app, then pushes only `dist/` to the public
+**step-12-art** repository. GitHub Pages serves `main` from that public repository.
+The website URL and Neon upload service stay the same.
+
+To migrate the existing public source repository, commit these changes locally
+and run the setup from this directory. Do not push them to the old public repo:
+
+```sh
+git add .github/workflows/publish-artwork.yml scripts/setup-github.sh scripts/setup-private-source.mjs README.md
+git commit -m "Publish private source through a public website repository"
+npm run setup:github
+```
+
+Setup requires a signed-in `gh`, Git, SSH tools, installed npm dependencies,
+and the existing repository variable `VITE_API_URL`. It runs checks first,
+renames the existing repository to **step-12-art-source**, makes it private,
+updates local `origin`, and creates a fresh public **step-12-art** repository.
+It preserves source history privately and uploads only built website files.
+Pages may be briefly unavailable during the migration.
+
+Setup creates a write-enabled deploy key restricted to the public repository.
+Its private half is stored as the private source repository's Actions secret
+`PAGES_DEPLOY_KEY`; temporary local key files are deleted. It also sets the
+source repository variable `PAGES_REPOSITORY` and retains `VITE_API_URL`.
+No personal access token is needed. Setup can be retried after a partial failure.
+
+After setup, `git push origin main` publishes changes automatically. Backend
+changes still require `npm run backend:deploy`. Never push source files to the
+public website repository. Compiled frontend JavaScript is public, while the
+backend and development files stay in the private repository. Previously
+published source may still exist in copies or forks.
+
 ## Publish with Neon
 
 1. Create a free [Neon account](https://console.neon.tech/). For this app, create a
