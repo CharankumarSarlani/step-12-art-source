@@ -65,11 +65,9 @@ p {
 .brand-icon {
   width: 42px;
   height: 42px;
-  display: grid;
-  place-items: center;
-  background: var(--green);
-  color: #fff;
-  border-radius: 12px;
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 .brand-art {
   font-family: 'Instrument Serif', Georgia, serif;
@@ -97,7 +95,7 @@ p {
 main {
   max-width: 1450px;
   margin: auto;
-  padding: 0 6%;
+  padding: 0 6% 32px;
 }
 .eyebrow {
   font-size: 12px;
@@ -327,76 +325,7 @@ main {
   color: #727b65;
   margin-left: auto;
 }
-.contribution {
-  margin: 48px 0 37px;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  padding: 29px 0;
-  display: flex;
-  align-items: center;
-  gap: 23px;
-}
-.contribution-icon {
-  font-size: 51px;
-  color: #778a47;
-  line-height: 1;
-}
-.contribution h2 {
-  font-size: 21px;
-  font-weight: 500;
-  letter-spacing: -0.5px;
-}
-.contribution p {
-  font-size: 14px;
-  color: var(--muted);
-  line-height: 1.6;
-  margin-top: 5px;
-}
-.outline {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 17px;
-  border: 1px solid #b7c4b2;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--green);
-  font-size: 14px;
-  white-space: nowrap;
-  margin-left: auto;
-}
-.outline:hover {
-  background: #eef2e9;
-}
-footer {
-  max-width: 1450px;
-  margin: 0 auto;
-  padding: 0 6% 30px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  color: var(--muted);
-}
-.footer-brand {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-  color: #58604d;
-}
-.footer-brand span {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-size: 21px;
-  font-style: italic;
-  font-weight: 400;
-}
-footer p {
-  font-size: 12px;
-}
-footer > span:last-child {
-  font-size: 10px;
-  letter-spacing: 1.8px;
-}
+
 .modal {
   background: #fbfcf9;
   color: #242724;
@@ -715,12 +644,6 @@ textarea {
   .artist small {
     display: none;
   }
-  .contribution {
-    flex-wrap: wrap;
-  }
-  .contribution .outline {
-    margin-left: 74px;
-  }
 }
 @media (max-width: 600px) {
   .header {
@@ -735,7 +658,6 @@ textarea {
   .brand-icon {
     width: 34px;
     height: 34px;
-    border-radius: 9px;
   }
   .brand-art {
     font-size: 25px;
@@ -793,36 +715,7 @@ textarea {
   .artist small {
     display: block;
   }
-  .contribution {
-    gap: 15px;
-    margin: 35px 0 27px;
-    padding: 24px 0;
-  }
-  .contribution-icon {
-    font-size: 39px;
-  }
-  .contribution > div {
-    flex: 1;
-  }
-  .contribution h2 {
-    font-size: 18px;
-  }
-  .contribution p {
-    font-size: 13px;
-  }
-  .contribution .outline {
-    margin-left: 54px;
-  }
-  footer {
-    padding: 0 5% 25px;
-    flex-wrap: wrap;
-  }
-  footer > span:last-child {
-    display: none;
-  }
-  footer p {
-    font-size: 11px;
-  }
+
   .album-grid {
     grid-template-columns: 1fr;
   }

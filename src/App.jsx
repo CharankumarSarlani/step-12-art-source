@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Header, Contribution, Footer } from './components/Layout.jsx';
+import { Header } from './components/Layout.jsx';
 import Gallery from './components/Gallery.jsx';
 import ArtworkDetail from './components/ArtworkDetail.jsx';
 import SubmissionDialog from './components/SubmissionDialog.jsx';
@@ -40,9 +40,7 @@ export default function App() {
           onUpload={openUpload}
           onArtworkSelect={setSelectedArtwork}
         />
-        <Contribution onUpload={openUpload} />
       </main>
-      <Footer />
       {uploadOpen && (
         <SubmissionDialog onClose={() => setUploadOpen(false)} onUploaded={gallery.addArtwork} />
       )}
