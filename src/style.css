@@ -193,11 +193,8 @@ main {
 }
 .art-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 30px;
-}
-.latest-art-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .art-card {
   min-width: 0;
@@ -505,7 +502,7 @@ textarea {
 }
 .album-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 25px;
 }
 .album-card {
@@ -643,15 +640,23 @@ textarea {
     transform: none;
   }
 }
-@media (max-width: 900px) {
-  .latest-art-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .toolbar-note {
-    display: none;
-  }
+@media (min-width: 768px) {
+  .art-grid,
   .album-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 901px) {
+  .latest-art-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .album-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .toolbar-note {
+    display: none;
   }
   .sample-banner {
     align-items: flex-start;
@@ -663,14 +668,11 @@ textarea {
   }
 }
 @media (max-width: 767px) {
-  .art-grid,
-  .latest-art-grid,
-  .album-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .header {
-    height: 80px;
-    padding: 0 5%;
+    min-height: 80px;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 16px 5%;
     gap: 12px;
   }
   .brand {
@@ -687,19 +689,19 @@ textarea {
   }
   .primary {
     padding: 11px 13px;
-    font-size: 0.875rem;
+    font-size: 1rem;
     min-height: 44px;
   }
   .header .primary {
     gap: 5px;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     flex-shrink: 0;
   }
   main {
     padding-inline: 5%;
   }
   .eyebrow {
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
     letter-spacing: 1.6px;
   }
   .gallery-section {
@@ -713,14 +715,14 @@ textarea {
   }
   .tabs button {
     justify-content: center;
-    font-size: 0.8125rem;
+    font-size: 1rem;
     gap: 5px;
     min-height: 44px;
     white-space: normal;
     padding-bottom: 17px;
   }
   .tabs .count {
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
     padding-inline: 5px;
   }
   .gallery-toolbar {
@@ -734,7 +736,7 @@ textarea {
   }
   .sample-banner {
     padding: 12px 14px;
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
   .art-info {
     padding: 16px 14px 18px;
@@ -759,19 +761,21 @@ textarea {
   }
   .sample-tag,
   .avatar {
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
   }
   .art-heading {
     gap: 10px;
   }
   .art-heading h3 {
+    font-size: 1.25rem;
     line-height: 1.35;
   }
+  .art-description,
   .artist,
   .sample-banner button,
   .text-button,
   .load-error button {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
   .date,
   .artist small,
@@ -781,7 +785,7 @@ textarea {
   .form-note,
   .dropzone small,
   form label small {
-    font-size: 0.75rem;
+    font-size: 0.875rem;
   }
   .album-info h3 {
     font-size: 1rem;
@@ -792,7 +796,7 @@ textarea {
   .empty p,
   .loading,
   .image-error {
-    font-size: 0.875rem;
+    font-size: 1rem;
     line-height: 1.6;
   }
   .sample-banner button,
