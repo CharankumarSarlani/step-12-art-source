@@ -28,7 +28,12 @@ function repositoryInfo(repository) {
     cwd: directory,
     encoding: 'utf8',
   });
-  if (result.status === 0) return JSON.parse(result.stdout);
+  if (result.status === 0) {
+    const info = JSON.parse(result.stdout);
+    // GitHub redirects the old name after a rename until that name is reused.
+    // A redirect to the source repository is not an existing website repository.
+    return info.full_name.toLowerCase() === repository.toLowerCase() ? info : null;
+  }
   if (result.stderr?.includes('HTTP 404')) return null;
   throw new Error(result.stderr || 'Could not reach GitHub. No repository changes made.');
 }
