@@ -1,0 +1,101 @@
+name: Publish art gallery
+
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [opened, edited, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Reconcile every approved issue, so superseded pending runs cannot lose uploads.
+concurrency:
+  group: art-gallery
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event_name != 'issues' ||
+      contains(github.event.issue.labels.*.name, 'publish-artwork') ||
+      github.event.label.name == 'publish-artwork' ||
+      github.event.label.name == 'artwork'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the latest main branch
+        uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run checks
+        run: |
+          npm run format:check
+          npm test
+      - name: Sync approved artwork
+        run: npm run sync:artworks
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Build the gallery
+        run: npm run build
+        env:
+          VITE_GITHUB_REPOSITORY: ${{ github.repository }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+      - name: Save accepted artwork to the repository
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/artworks public/artworks.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update accepted artwork'
+            git push origin HEAD:main
+          fi
+      - name: Upload the website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Report submission status
+        if: github.event_name == 'issues'
+        uses: actions/github-script@v7
+        env:
+          GALLERY_URL: ${{ steps.deployment.outputs.page_url }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const results = JSON.parse(fs.readFileSync('.workflow/results.json', 'utf8'));
+            const result = results.find(item => item.issueNumber === context.issue.number);
+            if (!result) return;
+            const marker = '<!-- artwork-publication-status -->';
+            const message = result.status === 'accepted'
+              ? `Your artwork is published: ${process.env.GALLERY_URL}`
+              : `Your latest submission could not be published: ${result.error}\n\nEdit the issue to correct it. If an earlier version was accepted, it remains in the gallery.`;
+            const comments = await github.paginate(github.rest.issues.listComments, context.issue);
+            const previous = comments.find(comment => comment.user.login === 'github-actions[bot]' && comment.body.includes(marker));
+            const body = `${marker}\n${message}`;
+            if (previous) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.issue, body });
+            }

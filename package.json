@@ -1,0 +1,28 @@
+{
+  "name": "step-12-art",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test tests/*.test.mjs",
+    "sync:artworks": "node scripts/sync-artworks.mjs",
+    "format": "prettier --write src scripts tests shared .github index.html vite.config.js package.json README.md",
+    "format:check": "prettier --check src scripts tests shared .github index.html vite.config.js package.json README.md",
+    "setup:github": "bash scripts/setup-github.sh"
+  },
+  "dependencies": {
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "vite": "5.4.21"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "prettier": "2.8.8",
+    "sharp": "0.34.5"
+  }
+}
