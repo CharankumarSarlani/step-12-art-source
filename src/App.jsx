@@ -4,21 +4,16 @@ import Gallery from './components/Gallery.jsx';
 import ArtworkDetail from './components/ArtworkDetail.jsx';
 import SubmissionDialog from './components/SubmissionDialog.jsx';
 import useArtworks from './hooks/useArtworks.js';
+import useGalleryNavigation from './hooks/useGalleryNavigation.js';
 
 export default function App() {
   const gallery = useArtworks();
-  const [activeTab, setActiveTab] = useState('latest');
-  const [selectedArtist, setSelectedArtist] = useState(null);
+  const { activeTab, selectedArtist, changeTab, selectArtist } = useGalleryNavigation();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedArtwork, setSelectedArtwork] = useState(null);
 
   function openUpload() {
     setUploadOpen(true);
-  }
-
-  function changeTab(tab) {
-    setActiveTab(tab);
-    setSelectedArtist(null);
   }
 
   return (
@@ -36,7 +31,7 @@ export default function App() {
           activeTab={activeTab}
           onTabChange={changeTab}
           selectedArtist={selectedArtist}
-          onArtistSelect={setSelectedArtist}
+          onArtistSelect={selectArtist}
           onUpload={openUpload}
           onArtworkSelect={setSelectedArtwork}
         />
