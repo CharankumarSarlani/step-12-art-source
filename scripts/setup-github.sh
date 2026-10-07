@@ -37,10 +37,6 @@ else
   gh repo create "$repository" --public --source . --remote origin --description 'Artwork by STEP–12 interns'
 fi
 
-gh repo edit "$repository" --enable-issues
-gh label create artwork --repo "$repository" --color 24553c --description 'Intern artwork submission' --force
-gh label create publish-artwork --repo "$repository" --color 879438 --description 'Approved for gallery publication' --force
-gh api --method PUT "repos/${repository}/actions/permissions/workflow" --field default_workflow_permissions=write --field can_approve_pull_request_reviews=false
 git push -u origin main
 
 if gh api "repos/${repository}/pages" >/dev/null 2>&1; then

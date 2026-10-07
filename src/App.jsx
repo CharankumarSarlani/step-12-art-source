@@ -44,7 +44,9 @@ export default function App() {
         <Contribution onUpload={openUpload} />
       </main>
       <Footer />
-      {uploadOpen && <SubmissionDialog onClose={() => setUploadOpen(false)} />}
+      {uploadOpen && (
+        <SubmissionDialog onClose={() => setUploadOpen(false)} onUploaded={gallery.addArtwork} />
+      )}
       {selectedArtwork && (
         <ArtworkDetail artwork={selectedArtwork} onClose={() => setSelectedArtwork(null)} />
       )}

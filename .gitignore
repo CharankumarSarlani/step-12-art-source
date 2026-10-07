@@ -20,3 +20,9 @@ yarn-error.log*
 
 # Temporary workflow reports
 /.workflow/
+
+# Neon project link, dependency installation, and deployment files
+/backend/node_modules/
+/backend/.neon
+/backend/.neon/
+/backend/.neon-build/

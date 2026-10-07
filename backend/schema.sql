@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS artworks (
+  sequence BIGSERIAL PRIMARY KEY,
+  id UUID NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL,
+  image_key TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);

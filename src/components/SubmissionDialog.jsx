@@ -1,29 +1,102 @@
+import { useState } from 'react';
 import Modal from './Modal.jsx';
-import { submissionUrl } from '../config.js';
+import ImagePicker from './ImagePicker.jsx';
+import { apiUrl } from '../config.js';
+import { uploadArtwork } from '../api.js';
+import { FIELD_LIMITS } from '../../shared/artwork-rules.js';
 
-export default function SubmissionDialog({ onClose }) {
+export default function SubmissionDialog({ onClose, onUploaded }) {
+  const [image, setImage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setError('');
+    if (!image) return setError('Choose a JPEG or PNG image first.');
+    const form = new FormData(event.currentTarget);
+    const code = form.get('code');
+    form.delete('code');
+    form.set('image', image);
+    setBusy(true);
+    try {
+      const artwork = await uploadArtwork(form, code);
+      onUploaded(artwork);
+      setSuccess(true);
+    } catch (error) {
+      setError(error.message || 'Upload failed. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Modal onClose={onClose} label="submission-title">
+    <Modal onClose={() => !busy && onClose()} label="submission-title">
       <span className="eyebrow">MAKE YOUR MARK</span>
       <h2 id="submission-title">
         Share your artwork<span>.</span>
       </h2>
-      <p className="muted">
-        Submit through GitHub using your GitHub account. Add your name, a description, and one JPEG
-        or PNG image up to 5 MB.
-      </p>
-      <p className="form-note">
-        A maintainer reviews your submission before it appears in the gallery. Follow your GitHub
-        issue for publication updates.
-      </p>
-      {submissionUrl ? (
-        <a className="primary full" href={submissionUrl}>
-          Continue to GitHub
-        </a>
-      ) : (
+      {success ? (
+        <div role="status">
+          <p>Your artwork is now in the gallery. Thanks for sharing!</p>
+          <button className="primary full" onClick={onClose}>
+            Back to gallery
+          </button>
+        </div>
+      ) : !apiUrl ? (
         <p className="error" role="status">
-          Artwork submissions aren’t configured yet.
+          Uploads are not configured yet. Please contact the organizer.
         </p>
+      ) : (
+        <form onSubmit={submit}>
+          <p className="muted">Add your artwork and a few words about it.</p>
+          <fieldset disabled={busy}>
+            <ImagePicker file={image} onChange={setImage} />
+            <label htmlFor="artist-name">Your name</label>
+            <input
+              id="artist-name"
+              name="name"
+              required
+              maxLength={FIELD_LIMITS.name}
+              autoComplete="name"
+            />
+            <label htmlFor="artwork-title">
+              Artwork title <small>optional</small>
+            </label>
+            <input id="artwork-title" name="title" maxLength={FIELD_LIMITS.title} />
+            <label htmlFor="artwork-description">Description</label>
+            <textarea
+              id="artwork-description"
+              name="description"
+              required
+              maxLength={FIELD_LIMITS.description}
+              rows={3}
+            />
+            <label htmlFor="upload-code">Upload code</label>
+            <input
+              id="upload-code"
+              name="code"
+              type="password"
+              required
+              maxLength={128}
+              autoComplete="off"
+              aria-describedby="upload-note"
+            />
+            <p className="form-note" id="upload-note">
+              Use the code shared by your organizer. Your name, description, and artwork will be
+              visible to everyone.
+            </p>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="primary full" type="submit">
+              {busy ? 'Uploading…' : 'Publish artwork'}
+            </button>
+          </fieldset>
+        </form>
       )}
     </Modal>
   );

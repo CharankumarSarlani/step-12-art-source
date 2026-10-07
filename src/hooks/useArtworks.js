@@ -23,5 +23,9 @@ export default function useArtworks() {
     reload();
   }, [reload]);
 
-  return { artworks, loading, error, reload };
+  function addArtwork(artwork) {
+    setArtworks((current) => [artwork, ...current]);
+  }
+
+  return { artworks, loading, error, reload, addArtwork };
 }
