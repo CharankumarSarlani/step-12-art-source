@@ -3,7 +3,8 @@
 A React gallery with an upload form, latest artwork, and albums by intern.
 GitHub Pages hosts the website. One Neon project provides the image bucket,
 PostgreSQL database, and upload API. New submissions appear immediately,
-without redeploying. Interns use a shared upload code; they do not need accounts.
+without redeploying. Uploads require a name from the 60-person cohort and a shared upload code;
+interns do not need accounts.
 
 ## Private source, public website
 
@@ -180,3 +181,16 @@ Neon's current free allowance includes **5 GB object storage** and a separate
 limits. Check [Neon's current plan](https://neon.com/pricing) before deployment.
 See the [Functions setup guide](https://neon.com/docs/compute/functions/get-started)
 and [Object Storage overview](https://neon.com/blog/building-neon-object-storage).
+
+## Upload cohort
+
+The allowed names are defined once in `shared/intern-cohort.js`. The upload
+form offers these names in a searchable picker using native browser suggestions, and the server rejects any other name
+before processing or storing an image. Matching ignores capitalization and
+extra spaces; saved names use the cohort's spelling so albums stay consistent.
+Existing artwork remains visible regardless of its artist's name.
+
+The shared upload code is still required. This restricts submitted names, not
+verified identities: someone with the code can select another cohort member's
+name. Change the cohort file and deploy the backend before publishing the
+frontend when updating the list.

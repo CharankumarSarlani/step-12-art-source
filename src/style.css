@@ -18,6 +18,7 @@ body {
 }
 button,
 input,
+select,
 textarea {
   font: inherit;
 }
@@ -35,6 +36,7 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
   outline: 3px solid #8b5ac7;
@@ -466,6 +468,7 @@ form label small {
   margin-left: 4px;
 }
 input:not([type='file']),
+select,
 textarea {
   width: 100%;
   border: 1px solid #d7c9e5;
@@ -850,6 +853,7 @@ textarea {
   }
   input:not([type='file']),
   input[type='file'],
+  select,
   textarea {
     font-size: 1rem;
     line-height: 1.5;

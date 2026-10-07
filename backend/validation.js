@@ -1,3 +1,4 @@
+import { cohortName } from '../shared/intern-cohort.js';
 import { MAX_IMAGE_SIZE, FIELD_LIMITS } from '../shared/artwork-rules.js';
 
 export class RequestError extends Error {
@@ -18,6 +19,10 @@ export function readFields(form) {
   }
   if (!fields.name || !fields.description)
     throw new RequestError('Your name and description are required.');
+  const intern = cohortName(fields.name);
+  if (!intern)
+    throw new RequestError('Select a name from the intern cohort to upload artwork.', 403);
+  fields.name = intern;
   return fields;
 }
 

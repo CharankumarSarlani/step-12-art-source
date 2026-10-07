@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createGalleryApi } from '../backend/api.js';
+import { INTERN_NAMES } from '../shared/intern-cohort.js';
 import { MAX_IMAGE_SIZE } from '../shared/artwork-rules.js';
 
 const sharp = createRequire(new URL('../backend/package.json', import.meta.url))('sharp');
@@ -53,7 +54,7 @@ function environment() {
 function uploadRequest({
   code = 'private-test-code',
   from = origin,
-  name = 'Intern',
+  name = 'Jyoshna',
   description = 'My painting',
   file = png,
   type = 'image/png',
@@ -81,11 +82,11 @@ function localEnv(t) {
 
 test('upload persists image and fields, then public list and image routes serve it', async (t) => {
   const env = localEnv(t);
-  const saved = await call(uploadRequest({ name: '  Intern  ' }), env);
+  const saved = await call(uploadRequest({ name: '  Jyoshna  ' }), env);
   assert.equal(saved.status, 201);
   assert.equal(saved.headers.get('Access-Control-Allow-Origin'), origin);
   const artwork = await saved.json();
-  assert.equal(artwork.name, 'Intern');
+  assert.equal(artwork.name, 'Jyoshna');
   assert.equal(artwork.title, '');
   assert.equal(env.objects.size, 1);
   const list = await call(new Request(`${api}/api/artworks`), env);
@@ -267,4 +268,32 @@ test('small original PNGs and previously uploaded JPEGs still serve correctly', 
   const oldImage = await call(new Request(`${api}/images/${oldKey}`), env);
   assert.equal(oldImage.headers.get('Content-Type'), 'image/jpeg');
   assert.deepEqual(Buffer.from(await oldImage.arrayBuffer()), jpeg);
+});
+
+test('every cohort member can upload with the shared code', async (t) => {
+  const env = localEnv(t);
+  for (const name of INTERN_NAMES) {
+    const response = await call(uploadRequest({ name }), env);
+    assert.equal(response.status, 201, name);
+    assert.equal((await response.json()).name, name);
+  }
+  assert.equal(env.objects.size, INTERN_NAMES.length);
+});
+
+test('names outside the cohort cannot store artwork even with a valid code', async (t) => {
+  const env = localEnv(t);
+  for (const name of ['Other Intern', 'Jyoshna Smith', 'Aditya']) {
+    const response = await call(uploadRequest({ name }), env);
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).error, /intern cohort/);
+  }
+  assert.equal(env.objects.size, 0);
+  assert.equal(env.database.prepare('SELECT COUNT(*) AS count FROM artworks').get().count, 0);
+});
+
+test('cohort spelling is canonicalized for consistent albums and success messages', async (t) => {
+  const env = localEnv(t);
+  const response = await call(uploadRequest({ name: '  aditya   ch  ' }), env);
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).name, 'Aditya CH');
 });

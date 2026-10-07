@@ -3,6 +3,7 @@ import Modal from './Modal.jsx';
 import ImagePicker from './ImagePicker.jsx';
 import { apiUrl } from '../config.js';
 import { uploadArtwork } from '../api.js';
+import { cohortName, INTERN_NAMES } from '../../shared/intern-cohort.js';
 import { FIELD_LIMITS } from '../../shared/artwork-rules.js';
 
 export default function SubmissionDialog({ onClose, onUploaded }) {
@@ -67,10 +68,25 @@ export default function SubmissionDialog({ onClose, onUploaded }) {
             <input
               id="artist-name"
               name="name"
+              list="intern-names"
+              placeholder="Type or select your name"
+              autoComplete="off"
               required
               maxLength={FIELD_LIMITS.name}
-              autoComplete="name"
+              onChange={(event) => {
+                const input = event.currentTarget;
+                input.setCustomValidity(
+                  input.value && !cohortName(input.value)
+                    ? 'Select a name from the list.'
+                    : '',
+                );
+              }}
             />
+            <datalist id="intern-names">
+              {INTERN_NAMES.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
             <label htmlFor="artwork-title">
               Artwork title <small>optional</small>
             </label>
