@@ -16,6 +16,15 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Check publishing configuration
+        env:
+          PAGES_REPOSITORY: ${{ vars.PAGES_REPOSITORY }}
+          PAGES_DEPLOY_KEY: ${{ secrets.PAGES_DEPLOY_KEY }}
+        run: |
+          if [ -z "$PAGES_REPOSITORY" ] || [ -z "$PAGES_DEPLOY_KEY" ]; then
+            echo '::error::Publishing setup is incomplete. Run npm run setup:github locally to configure PAGES_REPOSITORY and PAGES_DEPLOY_KEY in this source repository.'
+            exit 1
+          fi
       - name: Check out private source
         uses: actions/checkout@v6
         with:
@@ -38,12 +47,10 @@ jobs:
       - name: Build the gallery
         working-directory: source
         run: |
-          test -n "$PAGES_REPOSITORY"
           npm run build
           touch dist/.nojekyll
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
-          PAGES_REPOSITORY: ${{ vars.PAGES_REPOSITORY }}
           PAGES_BASE_PATH: /step-12-art/
       - name: Check out public website
         uses: actions/checkout@v6
