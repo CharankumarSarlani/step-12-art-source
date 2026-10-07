@@ -76,9 +76,7 @@ export default function SubmissionDialog({ onClose, onUploaded }) {
               onChange={(event) => {
                 const input = event.currentTarget;
                 input.setCustomValidity(
-                  input.value && !cohortName(input.value)
-                    ? 'Select a name from the list.'
-                    : '',
+                  input.value && !cohortName(input.value) ? 'Select a name from the list.' : '',
                 );
               }}
             />
