@@ -197,12 +197,21 @@ main {
   gap: 30px;
 }
 .art-card {
+  position: relative;
   min-width: 0;
+  cursor: pointer;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
   transition: border-color 0.2s, box-shadow 0.2s;
   animation: rise 0.4s both;
+}
+.art-card-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: transparent;
 }
 .art-card:hover,
 .art-card:focus-within,
@@ -227,8 +236,8 @@ main {
   object-fit: cover;
   transition: transform 0.5s;
 }
-.art-image:hover img,
-.art-image:focus-visible img,
+.art-card:hover .art-image img,
+.art-card:focus-within .art-image img,
 .album-card:hover .album-cover img,
 .album-card:focus-visible .album-cover img {
   transform: scale(1.025);
@@ -267,8 +276,8 @@ main {
   transform: translateY(3px);
   transition: 0.2s;
 }
-.art-image:hover .view-tag,
-.art-image:focus-visible .view-tag {
+.art-card:hover .view-tag,
+.art-card:focus-within .view-tag {
   opacity: 1;
   transform: none;
 }

@@ -4,10 +4,11 @@ export default function ArtworkCard({ artwork, onOpen, index }) {
   return (
     <article className="art-card" style={{ animationDelay: `${index * 50}ms` }}>
       <button
-        className="art-image"
+        className="art-card-open"
         onClick={() => onOpen(artwork)}
         aria-label={`View ${artwork.title} by ${artwork.name}`}
-      >
+      />
+      <div className="art-image">
         <img
           src={artwork.image}
           alt={artwork.title}
@@ -24,7 +25,7 @@ export default function ArtworkCard({ artwork, onOpen, index }) {
         <span className="view-tag">
           View artwork <Icon name="plus" size={16} />
         </span>
-      </button>
+      </div>
       <div className="art-info">
         <div className="art-heading">
           <h3>{artwork.title}</h3>
