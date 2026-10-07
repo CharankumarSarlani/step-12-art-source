@@ -1,3 +1,4 @@
+import { optimizeImage } from './optimize-image.js';
 import { RequestError, readFields, readImage, readForm } from './validation.js';
 
 const PAGE_SIZE = 100;
@@ -34,7 +35,7 @@ async function saveArtwork(request, url, env) {
     throw new RequestError('The upload code is incorrect. Please ask your organizer.', 403);
   const form = await readForm(request);
   const fields = readFields(form);
-  const image = await readImage(form);
+  const image = await optimizeImage(await readImage(form));
   const id = crypto.randomUUID();
   const key = `${id}.${image.extension}`;
   const createdAt = new Date().toISOString();
@@ -53,7 +54,7 @@ async function saveArtwork(request, url, env) {
 
 async function serveImage(url, env) {
   const key = url.pathname.slice('/images/'.length);
-  if (!/^[0-9a-f-]{36}\.(png|jpg)$/.test(key)) return json({ error: 'Image not found.' }, 404);
+  if (!/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(key)) return json({ error: 'Image not found.' }, 404);
   const image = await env.storage.get(key);
   if (!image) return json({ error: 'Image not found.' }, 404);
   const headers = new Headers();

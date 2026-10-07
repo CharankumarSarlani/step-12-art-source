@@ -6,6 +6,7 @@ export default defineConfig({
     gallery: {
       name: 'STEP–12 artwork uploads',
       source: './index.js',
+      externalPackages: ['sharp'],
       env: {
         UPLOAD_CODE: process.env.UPLOAD_CODE,
         ALLOWED_ORIGINS:

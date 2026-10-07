@@ -98,6 +98,7 @@ it does not fall back to storing images in the database.
 
 ```sh
 npm ci
+npm ci --prefix backend
 npm run setup:neon
 npm run dev
 ```
@@ -119,12 +120,15 @@ visible alongside Neon uploads.
 ## Checks
 
 ```sh
+npm ci --prefix backend
 npm run format:check
 npm test
 npm run build
 ```
 
-API tests cover uploads, validation, access control, pagination, and cleanup
+Image tests use real Sharp decoding to check resizing, transparency, orientation,
+corrupt files, and the smaller-file fallback. API tests cover uploads,
+validation, access control, pagination, and cleanup
 when saving details fails. They use SQLite with the PostgreSQL identity/cast
 syntax adapted, plus an in-memory image store. Storage tests verify the S3
 request paths and error handling. A real Neon upload remains the final check
@@ -132,16 +136,33 @@ for the deployed PostgreSQL connection, credentials, and function runtime.
 
 ## Small, separate modules
 
-- `src/components/`: gallery, albums, upload form, image preview, and dialogs.
+- `src/components/`: gallery, albums, upload form, and dialogs.
 - `src/api.js`: fetches existing artwork plus Neon submissions.
 - `backend/api.js`: list, upload, and image routes.
+- `backend/optimize-image.js`: server-side resizing and WebP compression.
 - `backend/index.js`: connects the routes to a reused PostgreSQL pool and Neon storage.
 - `backend/storage.js`: signed S3 requests using Neon's injected credentials.
 - `backend/validation.js`: required fields, size limits, MIME and image signatures.
 - `backend/neon.ts`: one private bucket and one API function.
 - `backend/schema.sql`: one table; queries use bound parameters.
 
-Images retain their original bytes, up to **5 MB** each. Downloads are served
+New JPEG/PNG uploads (up to **5 MB**) are optimized on the server before
+anything is written to Neon storage. Sharp corrects orientation, resizes large
+images proportionally to a **2,048-pixel maximum edge** without cropping or
+upscaling, and encodes WebP at **quality 90** while preserving transparency.
+If WebP is larger or equal in size, the original upload bytes are stored instead.
+Only one copy is stored. The intern's local original is untouched, and the form
+has no image preview or browser-side processing. Existing uploads are unchanged.
+Resizing and lossy compression can remove fine detail; this is intended for
+viewing artwork on the website, not preserving a print-quality original.
+
+Sharp rejects corrupt or excessively large images (over 40 million pixels)
+before writing anything to storage. The Neon function declares
+`externalPackages: ['sharp']` so deployment includes its Linux ARM64 binaries.
+Install backend dependencies with `npm ci --prefix backend`, then run
+`npm run backend:deploy` to enable this behavior. No database migration is needed.
+
+Downloads are served
 through the API and can be cached by browsers. The gallery is public; a correct
 upload code permits immediate publication. CORS limits browser access from
 other origins but is not authentication; the code is checked on the server.

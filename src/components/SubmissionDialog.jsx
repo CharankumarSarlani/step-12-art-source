@@ -52,7 +52,7 @@ export default function SubmissionDialog({ onClose, onUploaded }) {
         <form onSubmit={submit}>
           <p className="muted">Add your artwork and a few words about it.</p>
           <fieldset disabled={busy}>
-            <ImagePicker file={image} onChange={setImage} />
+            <ImagePicker onChange={setImage} />
             <label htmlFor="artist-name">Your name</label>
             <input
               id="artist-name"

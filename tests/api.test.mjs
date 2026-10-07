@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createGalleryApi } from '../backend/api.js';
 import { MAX_IMAGE_SIZE } from '../shared/artwork-rules.js';
+
+const sharp = createRequire(new URL('../backend/package.json', import.meta.url))('sharp');
 
 const origin = 'https://charankumarsarlani.github.io';
 const api = 'https://gallery.example';
@@ -88,10 +91,15 @@ test('upload persists image and fields, then public list and image routes serve 
   const list = await call(new Request(`${api}/api/artworks`), env);
   assert.deepEqual((await list.json()).artworks, [artwork]);
   const image = await call(new Request(artwork.image), env);
-  assert.equal(image.headers.get('Content-Type'), 'image/png');
+  assert.match(artwork.image, /\.webp$/);
+  assert.equal(image.headers.get('Content-Type'), 'image/webp');
   assert.equal(image.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.match(image.headers.get('Cache-Control'), /immutable/);
-  assert.deepEqual(new Uint8Array(await image.arrayBuffer()), new Uint8Array(png));
+  const bytes = Buffer.from(await image.arrayBuffer());
+  assert.ok(bytes.length < png.length);
+  const metadata = await sharp(bytes).metadata();
+  assert.equal(metadata.format, 'webp');
+  assert.equal(env.objects.size, 1);
 });
 
 test('wrong code, missing secret, and unapproved origins never write to storage', async (t) => {
@@ -221,13 +229,42 @@ test('preflight accepts upload headers, and missing images and unknown routes re
   }
 });
 
-test('JPEG uploads retain the correct extension and content type', async (t) => {
+test('JPEG uploads are optimized and served as WebP', async (t) => {
   const env = localEnv(t);
   const response = await call(uploadRequest({ file: jpeg, type: 'image/jpeg' }), env);
   assert.equal(response.status, 201);
   const artwork = await response.json();
-  assert.match(artwork.image, /\.jpg$/);
+  assert.match(artwork.image, /\.webp$/);
   const image = await call(new Request(artwork.image), env);
-  assert.equal(image.headers.get('Content-Type'), 'image/jpeg');
-  assert.deepEqual(new Uint8Array(await image.arrayBuffer()), new Uint8Array(jpeg));
+  assert.equal(image.headers.get('Content-Type'), 'image/webp');
+  const bytes = Buffer.from(await image.arrayBuffer());
+  assert.ok(bytes.length < jpeg.length);
+  assert.equal((await sharp(bytes).metadata()).format, 'webp');
+});
+
+test('unreadable images with valid signatures do not create stored objects or rows', async (t) => {
+  const env = localEnv(t);
+  const corrupted = Buffer.from(png);
+  corrupted.fill(0, 33);
+  const response = await call(uploadRequest({ file: corrupted }), env);
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /could not be processed/);
+  assert.equal(env.objects.size, 0);
+  assert.equal(env.database.prepare('SELECT COUNT(*) AS count FROM artworks').get().count, 0);
+});
+
+test('small original PNGs and previously uploaded JPEGs still serve correctly', async (t) => {
+  const env = localEnv(t);
+  const original = readFileSync(new URL('./fixtures/transparent.png', import.meta.url));
+  const response = await call(uploadRequest({ file: original }), env);
+  const artwork = await response.json();
+  assert.match(artwork.image, /\.png$/);
+  const image = await call(new Request(artwork.image), env);
+  assert.equal(image.headers.get('Content-Type'), 'image/png');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), original);
+  const oldKey = `${crypto.randomUUID()}.jpg`;
+  await env.storage.put(oldKey, jpeg, 'image/jpeg');
+  const oldImage = await call(new Request(`${api}/images/${oldKey}`), env);
+  assert.equal(oldImage.headers.get('Content-Type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await oldImage.arrayBuffer()), jpeg);
 });

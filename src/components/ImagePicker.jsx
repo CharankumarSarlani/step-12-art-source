@@ -1,16 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { MAX_IMAGE_SIZE } from '../../shared/artwork-rules.js';
 
-export default function ImagePicker({ file, onChange }) {
-  const [preview, setPreview] = useState('');
+export default function ImagePicker({ onChange }) {
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!file) return setPreview('');
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
 
   function choose(event) {
     const selected = event.target.files[0];
@@ -31,16 +23,6 @@ export default function ImagePicker({ file, onChange }) {
 
   return (
     <div className="dropzone">
-      {preview && (
-        <img
-          src={preview}
-          alt="Preview of your artwork"
-          onError={() => {
-            setError('This image cannot be opened. Choose another image.');
-            onChange(null);
-          }}
-        />
-      )}
       <label htmlFor="artwork-image">Choose your artwork</label>
       <input
         id="artwork-image"

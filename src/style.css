@@ -395,12 +395,7 @@ main {
   background: #eaddf8;
   border-color: var(--accent);
 }
-.dropzone img {
-  height: 130px;
-  max-width: 100%;
-  object-fit: contain;
-  border-radius: 5px;
-}
+
 .choose-file {
   background: none;
   color: var(--accent);
