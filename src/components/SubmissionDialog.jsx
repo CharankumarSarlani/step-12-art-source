@@ -15,7 +15,7 @@ export default function SubmissionDialog({ onClose, onUploaded }) {
   async function submit(event) {
     event.preventDefault();
     setError('');
-    if (!image) return setError('Choose a JPEG or PNG image first.');
+    if (!image) return setError('Choose a JPEG, PNG, or GIF image first.');
     const form = new FormData(event.currentTarget);
     const code = form.get('code');
     form.delete('code');

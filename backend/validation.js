@@ -44,9 +44,15 @@ export async function readImage(form) {
     bytes[2] === 255 &&
     bytes[bytes.length - 2] === 255 &&
     bytes[bytes.length - 1] === 217;
-  const type = isPng ? 'image/png' : isJpeg ? 'image/jpeg' : '';
-  if (!type || file.type !== type) throw new RequestError('Choose a valid JPEG or PNG image.');
-  return { bytes, type, extension: isPng ? 'png' : 'jpg' };
+  const gifHeader = String.fromCharCode(...bytes.slice(0, 6));
+  const isGif =
+    bytes.length >= 14 &&
+    ['GIF87a', 'GIF89a'].includes(gifHeader) &&
+    bytes[bytes.length - 1] === 59;
+  const type = isPng ? 'image/png' : isJpeg ? 'image/jpeg' : isGif ? 'image/gif' : '';
+  if (!type || file.type !== type)
+    throw new RequestError('Choose a valid JPEG, PNG, or GIF image.');
+  return { bytes, type, extension: isPng ? 'png' : isGif ? 'gif' : 'jpg' };
 }
 
 export async function readForm(request) {

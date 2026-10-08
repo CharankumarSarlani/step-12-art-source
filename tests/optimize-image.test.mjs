@@ -59,3 +59,38 @@ test('corrupt images and excessive pixel dimensions fail before storage', async 
   oversized.writeUInt32BE(50_000, 20);
   await assert.rejects(optimizeImage(pngImage(oversized)), /could not be processed/);
 });
+
+test('GIF optimization preserves frames, timing, looping, and transparency', async () => {
+  const bytes = readFileSync(new URL('./fixtures/animated.gif', import.meta.url));
+  const original = await sharp(bytes, { animated: true }).metadata();
+  const result = await optimizeImage({ bytes, type: 'image/gif', extension: 'gif' });
+  assert.equal(result.type, 'image/webp');
+  assert.ok(result.bytes.length < bytes.length);
+  const metadata = await sharp(result.bytes, { animated: true }).metadata();
+  assert.equal(metadata.pages, 2);
+  assert.equal(metadata.pageHeight, original.pageHeight);
+  assert.equal(metadata.width, original.width);
+  assert.deepEqual(metadata.delay, original.delay);
+  assert.equal(metadata.loop, original.loop);
+  assert.equal(metadata.hasAlpha, true);
+});
+
+test('large GIFs resize each frame proportionally without flattening the animation', async () => {
+  const fixture = readFileSync(new URL('./fixtures/animated.gif', import.meta.url));
+  const bytes = await sharp(fixture, { animated: true })
+    .resize(2200, 1100, { fit: 'fill' })
+    .gif()
+    .toBuffer();
+  const result = await optimizeImage({ bytes, type: 'image/gif', extension: 'gif' });
+  const metadata = await sharp(result.bytes, { animated: true }).metadata();
+  assert.equal(result.type, 'image/webp');
+  assert.equal(metadata.width, 2048);
+  assert.equal(metadata.pageHeight, 1024);
+  assert.equal(metadata.pages, 2);
+});
+
+test('small GIFs are retained when conversion would increase storage', async () => {
+  const bytes = readFileSync(new URL('./fixtures/tiny.gif', import.meta.url));
+  const original = { bytes, type: 'image/gif', extension: 'gif' };
+  assert.equal(await optimizeImage(original), original);
+});

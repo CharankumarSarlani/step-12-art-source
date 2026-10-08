@@ -9,11 +9,11 @@ export default function ImagePicker({ onChange }) {
     setError('');
     if (!selected) return;
     if (
-      !['image/jpeg', 'image/png'].includes(selected.type) ||
+      !['image/jpeg', 'image/png', 'image/gif'].includes(selected.type) ||
       selected.size > MAX_IMAGE_SIZE ||
       !selected.size
     ) {
-      setError('Choose a JPEG or PNG image up to 5 MB.');
+      setError('Choose a JPEG, PNG, or GIF image up to 5 MB.');
       event.target.value = '';
       onChange(null);
       return;
@@ -27,11 +27,11 @@ export default function ImagePicker({ onChange }) {
       <input
         id="artwork-image"
         type="file"
-        accept="image/jpeg,image/png"
+        accept="image/jpeg,image/png,image/gif"
         onChange={choose}
         aria-describedby="image-help"
       />
-      <small id="image-help">JPEG or PNG, up to 5 MB.</small>
+      <small id="image-help">JPEG, PNG, or GIF, up to 5 MB.</small>
       {error && (
         <p className="error" role="alert">
           {error}

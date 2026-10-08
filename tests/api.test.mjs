@@ -297,3 +297,43 @@ test('cohort spelling is canonicalized for consistent albums and success message
   assert.equal(response.status, 201);
   assert.equal((await response.json()).name, 'Aditya CH');
 });
+
+test('GIF uploads store one animated image and serve it with the correct type', async (t) => {
+  const env = localEnv(t);
+  const file = readFileSync(new URL('./fixtures/animated.gif', import.meta.url));
+  const response = await call(uploadRequest({ file, type: 'image/gif' }), env);
+  assert.equal(response.status, 201);
+  const artwork = await response.json();
+  assert.match(artwork.image, /\.webp$/);
+  assert.equal(env.objects.size, 1);
+  const image = await call(new Request(artwork.image), env);
+  assert.equal(image.headers.get('Content-Type'), 'image/webp');
+  const metadata = await sharp(Buffer.from(await image.arrayBuffer()), {
+    animated: true,
+  }).metadata();
+  assert.equal(metadata.pages, 2);
+  assert.deepEqual(metadata.delay, [100, 250]);
+});
+
+test('original GIF fallback remains viewable through the image route', async (t) => {
+  const env = localEnv(t);
+  const file = readFileSync(new URL('./fixtures/tiny.gif', import.meta.url));
+  const response = await call(uploadRequest({ file, type: 'image/gif' }), env);
+  assert.equal(response.status, 201);
+  const artwork = await response.json();
+  assert.match(artwork.image, /\.gif$/);
+  const image = await call(new Request(artwork.image), env);
+  assert.equal(image.headers.get('Content-Type'), 'image/gif');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), file);
+});
+
+test('fake, truncated, and MIME-mismatched GIFs are rejected without storing images', async (t) => {
+  const env = localEnv(t);
+  const gif = readFileSync(new URL('./fixtures/animated.gif', import.meta.url));
+  const fake = Buffer.from('GIF89a invalid image;');
+  for (const file of [png, fake, gif.subarray(0, gif.length - 10)]) {
+    assert.equal((await call(uploadRequest({ file, type: 'image/gif' }), env)).status, 400);
+  }
+  assert.equal((await call(uploadRequest({ file: gif, type: 'image/png' }), env)).status, 400);
+  assert.equal(env.objects.size, 0);
+});

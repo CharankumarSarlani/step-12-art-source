@@ -54,7 +54,8 @@ async function saveArtwork(request, url, env) {
 
 async function serveImage(url, env) {
   const key = url.pathname.slice('/images/'.length);
-  if (!/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(key)) return json({ error: 'Image not found.' }, 404);
+  if (!/^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/.test(key))
+    return json({ error: 'Image not found.' }, 404);
   const image = await env.storage.get(key);
   if (!image) return json({ error: 'Image not found.' }, 404);
   const headers = new Headers();

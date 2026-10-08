@@ -84,7 +84,7 @@ published source may still exist in copies or forks.
    If the website changes were already pushed, run
    `gh workflow run publish-artwork.yml` to rebuild with the new URL.
 
-4. Open the Pages website, upload one JPEG or PNG using the code, and refresh.
+4. Open the Pages website, upload one JPEG, PNG, or GIF using the code, and refresh.
    Check Latest and Albums to confirm the submission was saved.
 
 The setup is safe to re-run: the table uses `IF NOT EXISTS`, the upload code is
@@ -147,11 +147,13 @@ for the deployed PostgreSQL connection, credentials, and function runtime.
 - `backend/neon.ts`: one private bucket and one API function.
 - `backend/schema.sql`: one table; queries use bound parameters.
 
-New JPEG/PNG uploads (up to **5 MB**) are optimized on the server before
+New JPEG/PNG/GIF uploads (up to **5 MB**) are optimized on the server before
 anything is written to Neon storage. Sharp corrects orientation, resizes large
 images proportionally to a **2,048-pixel maximum edge** without cropping or
 upscaling, and encodes WebP at **quality 90** while preserving transparency.
 If WebP is larger or equal in size, the original upload bytes are stored instead.
+GIFs are processed with all frames, preserving animation, timing, looping,
+and transparency. If animated WebP is larger, the original GIF is retained.
 Only one copy is stored. The intern's local original is untouched, and the form
 has no image preview or browser-side processing. Existing uploads are unchanged.
 Resizing and lossy compression can remove fine detail; this is intended for
