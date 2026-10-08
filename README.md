@@ -185,7 +185,7 @@ and [Object Storage overview](https://neon.com/blog/building-neon-object-storage
 ## Upload cohort
 
 The allowed names are defined once in `shared/intern-cohort.js`. The upload
-form offers these names in a searchable picker using native browser suggestions, and the server rejects any other name
+form offers these names in an on-page searchable dropdown with touch and keyboard selection, and the server rejects any other name
 before processing or storing an image. Matching ignores capitalization and
 extra spaces; saved names use the cohort's spelling so albums stay consistent.
 Existing artwork remains visible regardless of its artist's name.

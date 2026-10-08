@@ -478,6 +478,38 @@ textarea {
   font-size: 0.875rem;
   color: #3c2b4c;
 }
+.intern-picker input {
+  font-size: 1rem;
+}
+.intern-options {
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin-top: 6px;
+  background: #fff;
+}
+.intern-options button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.intern-options button:hover,
+.intern-options button[aria-selected='true'] {
+  background: #f0eaf7;
+  color: var(--accent);
+}
+.intern-options p {
+  padding: 12px;
+  color: var(--muted);
+}
 textarea {
   resize: vertical;
 }
