@@ -1,0 +1,69 @@
+# The whole stack locally:
+#   npm run docker:up      -> Postgres + schema + seed + the app on http://localhost:3000
+#   npm run docker:down    -> stop (the database volume is kept)
+#   npm run docker:reset   -> stop and delete the database volume
+#
+# Postgres is local, but images still go to Neon Object Storage, so the AWS_*
+# credentials are required even here. Point them at a separate Neon branch if
+# you do not want local experiments landing in the published bucket.
+#
+# Secrets come from your shell or an .env file next to this one:
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, NEXTAUTH_SECRET,
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION,
+#   and optionally SEED_ADMIN_EMAIL / SEED_ADMIN_NAME.
+x-db-url: &db-url postgres://art:art@postgres:5432/art
+
+x-storage: &storage
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+  AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3}
+  AWS_REGION: ${AWS_REGION}
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: art
+      POSTGRES_PASSWORD: art
+      POSTGRES_DB: art
+    # Remapped so it does not clash with a Postgres already on 5432.
+    ports:
+      - '5433:5432'
+    volumes:
+      - art_db:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U art -d art']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # Applies the schema and puts the cohort on the allowlist, then exits.
+  migrate:
+    build: .
+    command: sh -c "node scripts/apply-schema.mjs && node scripts/seed-admin.mjs"
+    environment:
+      DATABASE_URL: *db-url
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  app:
+    build: .
+    ports:
+      - '3000:3000'
+    environment:
+      <<: *storage
+      DATABASE_URL: *db-url
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  art_db:

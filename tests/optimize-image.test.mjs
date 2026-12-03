@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createRequire } from 'node:module';
 import { optimizeImage } from '../backend/optimize-image.js';
 
-const sharp = createRequire(new URL('../backend/package.json', import.meta.url))('sharp');
+const sharp = createRequire(new URL('../package.json', import.meta.url))('sharp');
 
 const pngImage = (bytes) => ({ bytes, type: 'image/png', extension: 'png' });
 

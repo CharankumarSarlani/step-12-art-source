@@ -1,8 +1,33 @@
 import { optimizeImage } from './optimize-image.js';
-import { RequestError, readFields, readImage, readForm } from './validation.js';
+import {
+  RequestError,
+  readFields,
+  readImage,
+  readForm,
+  readJson,
+  textField,
+  emailField,
+} from './validation.js';
+import { cohortName } from '../shared/intern-cohort.js';
 
 const PAGE_SIZE = 100;
+const MAX_CURSOR = '9223372036854775807';
 const json = (body, status = 200) => Response.json(body, { status });
+const now = () => new Date().toISOString();
+
+// `viewer` is resolved at the edge from the signed-in session and handed in per
+// request, so every rule below is reachable from tests without NextAuth.
+function requireViewer(viewer) {
+  if (!viewer) throw new RequestError('Sign in with Google to upload artwork.', 401);
+  if (viewer.suspendedAt) throw new RequestError('Your gallery access has been suspended.', 403);
+  return viewer;
+}
+
+function requireAdmin(viewer) {
+  if (!requireViewer(viewer).isAdmin)
+    throw new RequestError('Only organizers can manage the gallery.', 403);
+  return viewer;
+}
 
 function artworkFromRow(row, origin) {
   return {
@@ -12,14 +37,28 @@ function artworkFromRow(row, origin) {
     description: row.description,
     image: `${origin}/images/${row.image_key}`,
     createdAt: row.created_at,
+    owner: row.owner_name || null,
+    hidden: Boolean(row.hidden_at),
   };
 }
 
-async function listArtworks(url, env) {
-  const cursor = url.searchParams.get('cursor') || '9223372036854775807';
+function internFromRow(row) {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    email: row.email || null,
+    isAdmin: Boolean(row.is_admin),
+    suspendedAt: row.suspended_at || null,
+  };
+}
+
+async function listArtworks(url, env, viewer) {
+  const cursor = url.searchParams.get('cursor') || MAX_CURSOR;
   if (!/^\d{1,19}$/.test(cursor)) throw new RequestError('Invalid gallery page.');
+  // Hidden artwork is visible only to an admin who asks for it explicitly.
+  const includeHidden = url.searchParams.get('include') === 'hidden' && viewer?.isAdmin;
   const { rows: results } = await env.database.query(
-    'SELECT * FROM artworks WHERE sequence < $1::bigint ORDER BY sequence DESC LIMIT $2',
+    `SELECT * FROM artworks WHERE sequence < $1::bigint${includeHidden ? '' : ' AND hidden_at IS NULL'} ORDER BY sequence DESC LIMIT $2`,
     [cursor, PAGE_SIZE + 1],
   );
   const rows = results.slice(0, PAGE_SIZE);
@@ -29,27 +68,37 @@ async function listArtworks(url, env) {
   });
 }
 
-async function saveArtwork(request, url, env) {
-  if (!env.UPLOAD_CODE) throw new RequestError('Uploads are not configured yet.', 503);
-  if (request.headers.get('X-Upload-Code') !== env.UPLOAD_CODE)
-    throw new RequestError('The upload code is incorrect. Please ask your organizer.', 403);
+async function saveArtwork(request, url, env, viewer) {
+  const intern = requireViewer(viewer);
   const form = await readForm(request);
   const fields = readFields(form);
   const image = await optimizeImage(await readImage(form));
   const id = crypto.randomUUID();
   const key = `${id}.${image.extension}`;
-  const createdAt = new Date().toISOString();
+  const createdAt = now();
   await env.storage.put(key, image.bytes, image.type);
   try {
     await env.database.query(
-      'INSERT INTO artworks (id, name, title, description, image_key, created_at) VALUES ($1, $2, $3, $4, $5, $6)',
-      [id, fields.name, fields.title, fields.description, key, createdAt],
+      'INSERT INTO artworks (id, name, title, description, image_key, created_at, owner_name) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [id, intern.name, fields.title, fields.description, key, createdAt, intern.name],
     );
   } catch (error) {
     await env.storage.delete(key);
     throw error;
   }
-  return json({ id, ...fields, image: `${url.origin}/images/${key}`, createdAt }, 201);
+  return json(
+    {
+      id,
+      name: intern.name,
+      title: fields.title,
+      description: fields.description,
+      image: `${url.origin}/images/${key}`,
+      createdAt,
+      owner: intern.name,
+      hidden: false,
+    },
+    201,
+  );
 }
 
 async function serveImage(url, env) {
@@ -65,51 +114,178 @@ async function serveImage(url, env) {
   return new Response(image.body, { headers });
 }
 
-async function route(request, env) {
+function describeViewer(viewer) {
+  if (!viewer) return json({ signedIn: false });
+  return json({
+    signedIn: true,
+    name: viewer.name,
+    email: viewer.email,
+    isAdmin: Boolean(viewer.isAdmin),
+    suspended: Boolean(viewer.suspendedAt),
+  });
+}
+
+// --- Admin: artwork moderation --------------------------------------------
+
+async function findArtwork(env, id) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new RequestError('Unknown artwork.', 404);
+  const { rows } = await env.database.query('SELECT * FROM artworks WHERE id = $1', [id]);
+  if (!rows.length) throw new RequestError('Unknown artwork.', 404);
+  return rows[0];
+}
+
+async function editArtwork(request, url, env, id) {
+  const row = await findArtwork(env, id);
+  const body = await readJson(request);
+  const updates = [];
+  const values = [];
+  const set = (column, value) => {
+    values.push(value);
+    updates.push(`${column} = $${values.length}`);
+  };
+  if (body.hidden !== undefined) set('hidden_at', body.hidden ? now() : null);
+  if (body.title !== undefined) set('title', textField(body.title, 'title'));
+  if (body.description !== undefined)
+    set('description', textField(body.description, 'description', true));
+  if (body.name !== undefined) {
+    const corrected = cohortName(String(body.name));
+    if (!corrected) throw new RequestError('Credit the artwork to a name from the cohort.');
+    set('name', corrected);
+  }
+  if (!updates.length) throw new RequestError('Nothing to change.');
+  values.push(row.id);
+  const { rows } = await env.database.query(
+    `UPDATE artworks SET ${updates.join(', ')} WHERE id = $${values.length} RETURNING *`,
+    values,
+  );
+  return json({ artwork: artworkFromRow(rows[0], url.origin) });
+}
+
+async function deleteArtwork(env, id) {
+  const row = await findArtwork(env, id);
+  // Remove the row first: a surviving row with a missing image breaks the
+  // gallery, while an orphaned object only wastes storage.
+  await env.database.query('DELETE FROM artworks WHERE id = $1', [row.id]);
+  await env.storage.delete(row.image_key);
+  return json({ deleted: row.id });
+}
+
+// --- Admin: interns and roles ---------------------------------------------
+
+async function listInterns(env) {
+  const { rows } = await env.database.query('SELECT * FROM interns ORDER BY name');
+  return json({ interns: rows.map(internFromRow) });
+}
+
+async function addIntern(request, env) {
+  const body = await readJson(request);
+  const name = cohortName(String(body.name || ''));
+  if (!name) throw new RequestError('Add a name from the intern cohort.');
+  const email = emailField(body.email);
+  const { rows } = await env.database.query(
+    'INSERT INTO interns (name, email, is_admin, created_at) VALUES ($1, $2, $3, $4) RETURNING *',
+    [name, email, Boolean(body.isAdmin), now()],
+  );
+  return json({ intern: internFromRow(rows[0]) }, 201);
+}
+
+async function remainingAdmins(env, excludeId) {
+  const { rows } = await env.database.query(
+    'SELECT COUNT(*) AS count FROM interns WHERE is_admin = true AND suspended_at IS NULL AND id <> $1',
+    [excludeId],
+  );
+  return Number(rows[0].count);
+}
+
+async function editIntern(request, env, id) {
+  if (!/^\d{1,19}$/.test(id)) throw new RequestError('Unknown intern.', 404);
+  const { rows: found } = await env.database.query('SELECT * FROM interns WHERE id = $1', [id]);
+  if (!found.length) throw new RequestError('Unknown intern.', 404);
+  const body = await readJson(request);
+  const updates = [];
+  const values = [];
+  const set = (column, value) => {
+    values.push(value);
+    updates.push(`${column} = $${values.length}`);
+  };
+  if (body.email !== undefined) set('email', emailField(body.email));
+  if (body.isAdmin !== undefined) set('is_admin', Boolean(body.isAdmin));
+  if (body.suspended !== undefined) set('suspended_at', body.suspended ? now() : null);
+  if (!updates.length) throw new RequestError('Nothing to change.');
+  // Losing the last admin locks everyone out of the dashboard, recoverable only
+  // by running the seed script against the database.
+  const losingAdmin = body.isAdmin === false || body.suspended === true;
+  if (losingAdmin && Boolean(found[0].is_admin) && (await remainingAdmins(env, id)) === 0)
+    throw new RequestError('Promote another organizer before removing the last one.', 409);
+  values.push(id);
+  const { rows } = await env.database.query(
+    `UPDATE interns SET ${updates.join(', ')} WHERE id = $${values.length} RETURNING *`,
+    values,
+  );
+  return json({ intern: internFromRow(rows[0]) });
+}
+
+// --- Routing ---------------------------------------------------------------
+
+const ADMIN_ARTWORK = /^\/api\/admin\/artworks\/([^/]+)$/;
+const ADMIN_INTERN = /^\/api\/admin\/interns\/([^/]+)$/;
+
+async function route(request, env, viewer) {
   const url = new URL(request.url);
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
-  if (url.pathname === '/api/artworks') {
-    if (request.method === 'GET') return listArtworks(url, env);
-    if (request.method === 'POST') return saveArtwork(request, url, env);
+  const { pathname } = url;
+  const method = request.method;
+
+  // Deny by default: everything under /api/admin/ is gated here, once, rather
+  // than by a repeated check inside each handler.
+  if (pathname.startsWith('/api/admin/')) requireAdmin(viewer);
+
+  if (pathname === '/api/artworks') {
+    if (method === 'GET') return listArtworks(url, env, viewer);
+    if (method === 'POST') return saveArtwork(request, url, env, viewer);
     return json({ error: 'Method not allowed.' }, 405);
   }
-  if (url.pathname.startsWith('/images/') && request.method === 'GET') return serveImage(url, env);
+  if (pathname === '/api/me' && method === 'GET') return describeViewer(viewer);
+  if (pathname === '/api/admin/interns') {
+    if (method === 'GET') return listInterns(env);
+    if (method === 'POST') return addIntern(request, env);
+    return json({ error: 'Method not allowed.' }, 405);
+  }
+  const artwork = pathname.match(ADMIN_ARTWORK);
+  if (artwork) {
+    if (method === 'PATCH') return editArtwork(request, url, env, artwork[1]);
+    if (method === 'DELETE') return deleteArtwork(env, artwork[1]);
+    return json({ error: 'Method not allowed.' }, 405);
+  }
+  const intern = pathname.match(ADMIN_INTERN);
+  if (intern) {
+    if (method === 'PATCH') return editIntern(request, env, intern[1]);
+    return json({ error: 'Method not allowed.' }, 405);
+  }
+  if (pathname.startsWith('/images/') && method === 'GET') return serveImage(url, env);
   return json({ error: 'Not found.' }, 404);
 }
 
 export function createGalleryApi(env) {
   return {
-    async fetch(request) {
-      const origin = request.headers.get('Origin');
-      const allowed = (env.ALLOWED_ORIGINS || '').split(',').map((value) => value.trim());
+    async fetch(request, viewer = null) {
       let response;
-      if (origin && !allowed.includes(origin)) {
-        response = json({ error: 'This website is not allowed to access the gallery.' }, 403);
-      } else {
-        try {
-          response = await route(request, env);
-        } catch (error) {
-          if (!(error instanceof RequestError)) console.error('Artwork request failed:', error);
-          response = json(
-            {
-              error:
-                error instanceof RequestError
-                  ? error.message
-                  : 'The gallery is temporarily unavailable. Please try again.',
-            },
-            error.status || 500,
-          );
-        }
+      try {
+        response = await route(request, env, viewer);
+      } catch (error) {
+        if (!(error instanceof RequestError)) console.error('Artwork request failed:', error);
+        response = json(
+          {
+            error:
+              error instanceof RequestError
+                ? error.message
+                : 'The gallery is temporarily unavailable. Please try again.',
+          },
+          error.status || 500,
+        );
       }
       response.headers.set('X-Content-Type-Options', 'nosniff');
       if (request.method !== 'GET' || !request.url.includes('/images/'))
         response.headers.set('Cache-Control', 'no-store');
-      if (origin && allowed.includes(origin)) {
-        response.headers.set('Access-Control-Allow-Origin', origin);
-        response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        response.headers.set('Access-Control-Allow-Headers', 'Content-Type, X-Upload-Code');
-        response.headers.set('Vary', 'Origin');
-      }
       return response;
     },
   };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { galleryUrl, readGalleryLocation } from '../src/hooks/useGalleryNavigation.js';
+import { galleryUrl, readGalleryLocation } from '../hooks/useGalleryNavigation.js';
 
 const base = 'https://charankumarsarlani.github.io/step-12-art/';
 

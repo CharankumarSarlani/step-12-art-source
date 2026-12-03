@@ -7,22 +7,30 @@ import { createGalleryApi } from '../backend/api.js';
 import { INTERN_NAMES } from '../shared/intern-cohort.js';
 import { MAX_IMAGE_SIZE } from '../shared/artwork-rules.js';
 
-const sharp = createRequire(new URL('../backend/package.json', import.meta.url))('sharp');
+const sharp = createRequire(new URL('../package.json', import.meta.url))('sharp');
 
-const origin = 'https://charankumarsarlani.github.io';
-const api = 'https://gallery.example';
+const api = 'https://art.example';
 const png = readFileSync(new URL('./fixtures/artwork.png', import.meta.url));
 const jpeg = readFileSync(new URL('./fixtures/artwork.jpg', import.meta.url));
+
+const viewer = (name, extra = {}) => ({
+  id: 1,
+  name,
+  email: `${name.toLowerCase().replace(/\s+/g, '.')}@example.com`,
+  isAdmin: false,
+  suspendedAt: null,
+  ...extra,
+});
+const intern = viewer('Jyoshna');
+const admin = viewer('Aditya CH', { id: 2, isAdmin: true });
 
 function environment() {
   const database = new DatabaseSync(':memory:');
   // SQLite runs the SQL locally; adapt only PostgreSQL's identity and cast syntax.
   const schema = readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8');
-  database.exec(schema.replace('BIGSERIAL PRIMARY KEY', 'INTEGER PRIMARY KEY AUTOINCREMENT'));
+  database.exec(schema.replaceAll('BIGSERIAL PRIMARY KEY', 'INTEGER PRIMARY KEY AUTOINCREMENT'));
   const objects = new Map();
   return {
-    ALLOWED_ORIGINS: origin,
-    UPLOAD_CODE: 'private-test-code',
     database,
     objects,
     databaseClient: {
@@ -52,26 +60,29 @@ function environment() {
 }
 
 function uploadRequest({
-  code = 'private-test-code',
-  from = origin,
-  name = 'Jyoshna',
   description = 'My painting',
+  title,
   file = png,
   type = 'image/png',
+  extra = {},
 } = {}) {
   const form = new FormData();
-  form.set('name', name);
-  form.set('description', description);
+  if (description !== undefined) form.set('description', description);
+  if (title !== undefined) form.set('title', title);
+  for (const [key, value] of Object.entries(extra)) form.set(key, value);
   form.set('image', new Blob([file], { type }), 'artwork.png');
-  return new Request(`${api}/api/artworks`, {
-    method: 'POST',
-    headers: { Origin: from, 'X-Upload-Code': code },
-    body: form,
-  });
+  return new Request(`${api}/api/artworks`, { method: 'POST', body: form });
 }
 
-async function call(request, env) {
-  return createGalleryApi({ ...env, database: env.databaseClient }).fetch(request);
+const jsonRequest = (path, method, body) =>
+  new Request(`${api}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+async function call(request, env, as = null) {
+  return createGalleryApi({ ...env, database: env.databaseClient }).fetch(request, as);
 }
 
 function localEnv(t) {
@@ -80,14 +91,29 @@ function localEnv(t) {
   return env;
 }
 
-test('upload persists image and fields, then public list and image routes serve it', async (t) => {
+function addIntern(env, { name, email, isAdmin = false, suspended = null }) {
+  env.database
+    .prepare(
+      'INSERT INTO interns (name, email, is_admin, suspended_at, created_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(name, email, isAdmin ? 1 : 0, suspended, '2026-11-10');
+}
+
+async function uploadOne(env, as = intern) {
+  const response = await call(uploadRequest(), env, as);
+  assert.equal(response.status, 201);
+  return response.json();
+}
+
+// --- Uploading -------------------------------------------------------------
+
+test('a signed-in intern uploads, and the artwork is then publicly listed and served', async (t) => {
   const env = localEnv(t);
-  const saved = await call(uploadRequest({ name: '  Jyoshna  ' }), env);
-  assert.equal(saved.status, 201);
-  assert.equal(saved.headers.get('Access-Control-Allow-Origin'), origin);
-  const artwork = await saved.json();
+  const artwork = await uploadOne(env);
   assert.equal(artwork.name, 'Jyoshna');
+  assert.equal(artwork.owner, 'Jyoshna');
   assert.equal(artwork.title, '');
+  assert.equal(artwork.hidden, false);
   assert.equal(env.objects.size, 1);
   const list = await call(new Request(`${api}/api/artworks`), env);
   assert.deepEqual((await list.json()).artworks, [artwork]);
@@ -98,31 +124,58 @@ test('upload persists image and fields, then public list and image routes serve 
   assert.match(image.headers.get('Cache-Control'), /immutable/);
   const bytes = Buffer.from(await image.arrayBuffer());
   assert.ok(bytes.length < png.length);
-  const metadata = await sharp(bytes).metadata();
-  assert.equal(metadata.format, 'webp');
-  assert.equal(env.objects.size, 1);
+  assert.equal((await sharp(bytes).metadata()).format, 'webp');
 });
 
-test('wrong code, missing secret, and unapproved origins never write to storage', async (t) => {
+test('uploading without a session is refused before anything is stored', async (t) => {
   const env = localEnv(t);
-  assert.equal((await call(uploadRequest({ code: 'wrong' }), env)).status, 403);
-  const denied = await call(uploadRequest({ from: 'https://other.example' }), env);
-  assert.equal(denied.status, 403);
-  assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null);
-  delete env.UPLOAD_CODE;
-  assert.equal((await call(uploadRequest(), env)).status, 503);
+  const response = await call(uploadRequest(), env);
+  assert.equal(response.status, 401);
+  assert.match((await response.json()).error, /Sign in/);
   assert.equal(env.objects.size, 0);
+  assert.equal(env.database.prepare('SELECT COUNT(*) AS count FROM artworks').get().count, 0);
+});
+
+test('a suspended intern cannot upload', async (t) => {
+  const env = localEnv(t);
+  const response = await call(
+    uploadRequest(),
+    env,
+    viewer('Jyoshna', { suspendedAt: '2026-11-10' }),
+  );
+  assert.equal(response.status, 403);
+  assert.match((await response.json()).error, /suspended/);
+  assert.equal(env.objects.size, 0);
+});
+
+test('the artist comes from the session, so a forged name field is ignored', async (t) => {
+  const env = localEnv(t);
+  const response = await call(uploadRequest({ extra: { name: 'Someone Else' } }), env, intern);
+  assert.equal(response.status, 201);
+  const artwork = await response.json();
+  assert.equal(artwork.name, 'Jyoshna');
+  assert.equal(artwork.owner, 'Jyoshna');
+});
+
+test('every cohort member can upload as themselves', async (t) => {
+  const env = localEnv(t);
+  for (const name of INTERN_NAMES) {
+    const response = await call(uploadRequest(), env, viewer(name));
+    assert.equal(response.status, 201, name);
+    assert.equal((await response.json()).name, name);
+  }
+  assert.equal(env.objects.size, INTERN_NAMES.length);
 });
 
 test('required and oversized fields are rejected before storage', async (t) => {
   const env = localEnv(t);
   for (const fields of [
-    { name: '  ' },
     { description: '' },
-    { name: 'x'.repeat(81) },
+    { description: '   ' },
     { description: 'x'.repeat(1001) },
+    { title: 'x'.repeat(121) },
   ]) {
-    assert.equal((await call(uploadRequest(fields), env)).status, 400);
+    assert.equal((await call(uploadRequest(fields), env, intern)).status, 400);
   }
   assert.equal(env.objects.size, 0);
 });
@@ -134,10 +187,10 @@ test('fake images, mismatched MIME types, and oversized files are rejected', asy
     { type: 'image/jpeg' },
     { file: '' },
   ]) {
-    assert.equal((await call(uploadRequest(image), env)).status, 400);
+    assert.equal((await call(uploadRequest(image), env, intern)).status, 400);
   }
   assert.equal(
-    (await call(uploadRequest({ file: new Uint8Array(MAX_IMAGE_SIZE + 1) }), env)).status,
+    (await call(uploadRequest({ file: new Uint8Array(MAX_IMAGE_SIZE + 1) }), env, intern)).status,
     413,
   );
   assert.equal(env.objects.size, 0);
@@ -155,12 +208,9 @@ test('a streamed request without content length still has a body size limit', as
     method: 'POST',
     duplex: 'half',
     body,
-    headers: {
-      'Content-Type': 'multipart/form-data; boundary=test',
-      'X-Upload-Code': env.UPLOAD_CODE,
-    },
+    headers: { 'Content-Type': 'multipart/form-data; boundary=test' },
   });
-  assert.equal((await call(request, env)).status, 413);
+  assert.equal((await call(request, env, intern)).status, 413);
   assert.equal(env.objects.size, 0);
 });
 
@@ -171,9 +221,10 @@ test('malformed multipart and unsupported content types return useful errors', a
       new Request(`${api}/api/artworks`, {
         method: 'POST',
         body: '{}',
-        headers: { 'Content-Type': type, 'X-Upload-Code': env.UPLOAD_CODE },
+        headers: { 'Content-Type': type },
       }),
       env,
+      intern,
     );
     assert.equal(response.status, 400);
     assert.ok((await response.json()).error);
@@ -185,7 +236,7 @@ test('failed database insert removes the image so failed uploads do not consume 
   t.mock.method(console, 'error', () => {});
   // A real database failure verifies image cleanup.
   env.database.exec('DROP TABLE artworks');
-  const response = await call(uploadRequest(), env);
+  const response = await call(uploadRequest(), env, intern);
   assert.equal(response.status, 500);
   assert.equal(env.objects.size, 0);
   assert.equal(
@@ -193,6 +244,8 @@ test('failed database insert removes the image so failed uploads do not consume 
     'The gallery is temporarily unavailable. Please try again.',
   );
 });
+
+// --- Listing ---------------------------------------------------------------
 
 test('cursor pagination includes every artwork once, newest first', async (t) => {
   const env = localEnv(t);
@@ -213,14 +266,15 @@ test('cursor pagination includes every artwork once, newest first', async (t) =>
   assert.equal((await call(new Request(`${api}/api/artworks?cursor=invalid`), env)).status, 400);
 });
 
-test('preflight accepts upload headers, and missing images and unknown routes return 404', async (t) => {
+test('the public list never exposes an email address', async (t) => {
   const env = localEnv(t);
-  const response = await call(
-    new Request(`${api}/api/artworks`, { method: 'OPTIONS', headers: { Origin: origin } }),
-    env,
-  );
-  assert.equal(response.status, 204);
-  assert.match(response.headers.get('Access-Control-Allow-Headers'), /X-Upload-Code/);
+  await uploadOne(env);
+  const body = await (await call(new Request(`${api}/api/artworks`), env)).text();
+  assert.ok(!body.includes('@'), body);
+});
+
+test('missing images and unknown routes return 404', async (t) => {
+  const env = localEnv(t);
   for (const path of [
     '/images/not-a-key',
     '/images/00000000-0000-0000-0000-000000000000.png',
@@ -230,9 +284,238 @@ test('preflight accepts upload headers, and missing images and unknown routes re
   }
 });
 
+test('/api/me reports the viewer, including anonymous visitors', async (t) => {
+  const env = localEnv(t);
+  const anonymous = await (await call(new Request(`${api}/api/me`), env)).json();
+  assert.deepEqual(anonymous, { signedIn: false });
+  const signedIn = await (await call(new Request(`${api}/api/me`), env, admin)).json();
+  assert.equal(signedIn.signedIn, true);
+  assert.equal(signedIn.isAdmin, true);
+  assert.equal(signedIn.name, 'Aditya CH');
+});
+
+// --- Authorization ---------------------------------------------------------
+
+test('every admin route refuses anonymous visitors and plain interns', async (t) => {
+  const env = localEnv(t);
+  const artwork = await uploadOne(env);
+  const routes = [
+    ['GET', `/api/admin/interns`, undefined],
+    ['POST', `/api/admin/interns`, { name: 'Akshay' }],
+    ['PATCH', `/api/admin/interns/1`, { isAdmin: true }],
+    ['PATCH', `/api/admin/artworks/${artwork.id}`, { hidden: true }],
+    ['DELETE', `/api/admin/artworks/${artwork.id}`, undefined],
+  ];
+  for (const [method, path, body] of routes) {
+    const build = () =>
+      body ? jsonRequest(path, method, body) : new Request(`${api}${path}`, { method });
+    assert.equal((await call(build(), env)).status, 401, `anonymous ${method} ${path}`);
+    assert.equal((await call(build(), env, intern)).status, 403, `intern ${method} ${path}`);
+  }
+  // Nothing was changed by any of the refused calls.
+  assert.equal(env.database.prepare('SELECT COUNT(*) AS count FROM artworks').get().count, 1);
+  assert.equal(env.objects.size, 1);
+});
+
+test('an unknown admin path is not silently allowed through the gate', async (t) => {
+  const env = localEnv(t);
+  assert.equal((await call(new Request(`${api}/api/admin/anything`), env, intern)).status, 403);
+  assert.equal((await call(new Request(`${api}/api/admin/anything`), env, admin)).status, 404);
+});
+
+// --- Admin: moderation -----------------------------------------------------
+
+test('an admin hides and unhides artwork, and hidden work leaves the public list', async (t) => {
+  const env = localEnv(t);
+  const artwork = await uploadOne(env);
+  const hidden = await call(
+    jsonRequest(`/api/admin/artworks/${artwork.id}`, 'PATCH', { hidden: true }),
+    env,
+    admin,
+  );
+  assert.equal(hidden.status, 200);
+  assert.equal((await hidden.json()).artwork.hidden, true);
+
+  const publicList = await (await call(new Request(`${api}/api/artworks`), env)).json();
+  assert.deepEqual(publicList.artworks, []);
+  // The image itself stays served, so an existing link does not break.
+  assert.equal((await call(new Request(artwork.image), env)).status, 200);
+
+  const adminList = await (
+    await call(new Request(`${api}/api/artworks?include=hidden`), env, admin)
+  ).json();
+  assert.equal(adminList.artworks.length, 1);
+  // A plain intern asking for hidden work still gets only the public list.
+  const internList = await (
+    await call(new Request(`${api}/api/artworks?include=hidden`), env, intern)
+  ).json();
+  assert.deepEqual(internList.artworks, []);
+
+  await call(jsonRequest(`/api/admin/artworks/${artwork.id}`, 'PATCH', { hidden: false }), env, admin);
+  const restored = await (await call(new Request(`${api}/api/artworks`), env)).json();
+  assert.equal(restored.artworks.length, 1);
+});
+
+test('an admin edits the title, description and credited artist', async (t) => {
+  const env = localEnv(t);
+  const artwork = await uploadOne(env);
+  const response = await call(
+    jsonRequest(`/api/admin/artworks/${artwork.id}`, 'PATCH', {
+      title: 'Sunrise',
+      description: 'Reworked description',
+      name: '  akshay  ',
+    }),
+    env,
+    admin,
+  );
+  assert.equal(response.status, 200);
+  const updated = (await response.json()).artwork;
+  assert.equal(updated.title, 'Sunrise');
+  assert.equal(updated.description, 'Reworked description');
+  // Cohort spelling is restored so albums stay consistent.
+  assert.equal(updated.name, 'Akshay');
+  // Re-crediting must not transfer ownership.
+  assert.equal(updated.owner, 'Jyoshna');
+});
+
+test('artwork edits are validated and unknown artwork is a 404', async (t) => {
+  const env = localEnv(t);
+  const artwork = await uploadOne(env);
+  const cases = [
+    [{ name: 'Not In Cohort' }, 400],
+    [{ description: '' }, 400],
+    [{ title: 'x'.repeat(121) }, 400],
+    [{}, 400],
+  ];
+  for (const [body, status] of cases) {
+    const response = await call(
+      jsonRequest(`/api/admin/artworks/${artwork.id}`, 'PATCH', body),
+      env,
+      admin,
+    );
+    assert.equal(response.status, status, JSON.stringify(body));
+  }
+  const missing = crypto.randomUUID();
+  assert.equal(
+    (await call(jsonRequest(`/api/admin/artworks/${missing}`, 'PATCH', { hidden: true }), env, admin))
+      .status,
+    404,
+  );
+});
+
+test('deleting artwork removes both the row and the stored image', async (t) => {
+  const env = localEnv(t);
+  const artwork = await uploadOne(env);
+  assert.equal(env.objects.size, 1);
+  const response = await call(
+    new Request(`${api}/api/admin/artworks/${artwork.id}`, { method: 'DELETE' }),
+    env,
+    admin,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(env.objects.size, 0);
+  assert.equal(env.database.prepare('SELECT COUNT(*) AS count FROM artworks').get().count, 0);
+  assert.equal((await call(new Request(artwork.image), env)).status, 404);
+});
+
+// --- Admin: interns and roles ---------------------------------------------
+
+test('an admin lists, adds and updates interns', async (t) => {
+  const env = localEnv(t);
+  addIntern(env, { name: 'Aditya CH', email: 'admin@example.com', isAdmin: true });
+  const added = await call(
+    jsonRequest('/api/admin/interns', 'POST', { name: 'jyoshna', email: 'Jyoshna@Example.com ' }),
+    env,
+    admin,
+  );
+  assert.equal(added.status, 201);
+  const created = (await added.json()).intern;
+  // Cohort spelling and lowercased email are stored.
+  assert.equal(created.name, 'Jyoshna');
+  assert.equal(created.email, 'jyoshna@example.com');
+  assert.equal(created.isAdmin, false);
+
+  const listed = await (await call(new Request(`${api}/api/admin/interns`), env, admin)).json();
+  assert.deepEqual(
+    listed.interns.map((person) => person.name),
+    ['Aditya CH', 'Jyoshna'],
+  );
+
+  const promoted = await call(
+    jsonRequest(`/api/admin/interns/${created.id}`, 'PATCH', { isAdmin: true }),
+    env,
+    admin,
+  );
+  assert.equal((await promoted.json()).intern.isAdmin, true);
+
+  const suspended = await call(
+    jsonRequest(`/api/admin/interns/${created.id}`, 'PATCH', { suspended: true }),
+    env,
+    admin,
+  );
+  assert.ok((await suspended.json()).intern.suspendedAt);
+});
+
+test('intern records are validated', async (t) => {
+  const env = localEnv(t);
+  for (const body of [
+    { name: 'Not In Cohort', email: 'a@b.com' },
+    { name: 'Jyoshna', email: 'not-an-email' },
+    { name: '', email: 'a@b.com' },
+  ]) {
+    assert.equal(
+      (await call(jsonRequest('/api/admin/interns', 'POST', body), env, admin)).status,
+      400,
+      JSON.stringify(body),
+    );
+  }
+  assert.equal(
+    (await call(jsonRequest('/api/admin/interns/999', 'PATCH', { isAdmin: true }), env, admin))
+      .status,
+    404,
+  );
+});
+
+test('an intern may be recorded before their email is known', async (t) => {
+  const env = localEnv(t);
+  const response = await call(
+    jsonRequest('/api/admin/interns', 'POST', { name: 'Akshay', email: null }),
+    env,
+    admin,
+  );
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).intern.email, null);
+});
+
+test('the last remaining admin cannot be demoted or suspended', async (t) => {
+  const env = localEnv(t);
+  addIntern(env, { name: 'Aditya CH', email: 'admin@example.com', isAdmin: true });
+  const onlyAdmin = env.database.prepare('SELECT id FROM interns').get().id;
+  for (const body of [{ isAdmin: false }, { suspended: true }]) {
+    const response = await call(
+      jsonRequest(`/api/admin/interns/${onlyAdmin}`, 'PATCH', body),
+      env,
+      admin,
+    );
+    assert.equal(response.status, 409, JSON.stringify(body));
+    assert.match((await response.json()).error, /another organizer/);
+  }
+  // With a second admin in place, the first can step down.
+  addIntern(env, { name: 'Akshay', email: 'akshay@example.com', isAdmin: true });
+  const response = await call(
+    jsonRequest(`/api/admin/interns/${onlyAdmin}`, 'PATCH', { isAdmin: false }),
+    env,
+    admin,
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).intern.isAdmin, false);
+});
+
+// --- Images ----------------------------------------------------------------
+
 test('JPEG uploads are optimized and served as WebP', async (t) => {
   const env = localEnv(t);
-  const response = await call(uploadRequest({ file: jpeg, type: 'image/jpeg' }), env);
+  const response = await call(uploadRequest({ file: jpeg, type: 'image/jpeg' }), env, intern);
   assert.equal(response.status, 201);
   const artwork = await response.json();
   assert.match(artwork.image, /\.webp$/);
@@ -247,7 +530,7 @@ test('unreadable images with valid signatures do not create stored objects or ro
   const env = localEnv(t);
   const corrupted = Buffer.from(png);
   corrupted.fill(0, 33);
-  const response = await call(uploadRequest({ file: corrupted }), env);
+  const response = await call(uploadRequest({ file: corrupted }), env, intern);
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /could not be processed/);
   assert.equal(env.objects.size, 0);
@@ -257,7 +540,7 @@ test('unreadable images with valid signatures do not create stored objects or ro
 test('small original PNGs and previously uploaded JPEGs still serve correctly', async (t) => {
   const env = localEnv(t);
   const original = readFileSync(new URL('./fixtures/transparent.png', import.meta.url));
-  const response = await call(uploadRequest({ file: original }), env);
+  const response = await call(uploadRequest({ file: original }), env, intern);
   const artwork = await response.json();
   assert.match(artwork.image, /\.png$/);
   const image = await call(new Request(artwork.image), env);
@@ -270,38 +553,10 @@ test('small original PNGs and previously uploaded JPEGs still serve correctly', 
   assert.deepEqual(Buffer.from(await oldImage.arrayBuffer()), jpeg);
 });
 
-test('every cohort member can upload with the shared code', async (t) => {
-  const env = localEnv(t);
-  for (const name of INTERN_NAMES) {
-    const response = await call(uploadRequest({ name }), env);
-    assert.equal(response.status, 201, name);
-    assert.equal((await response.json()).name, name);
-  }
-  assert.equal(env.objects.size, INTERN_NAMES.length);
-});
-
-test('names outside the cohort cannot store artwork even with a valid code', async (t) => {
-  const env = localEnv(t);
-  for (const name of ['Other Intern', 'Jyoshna Smith', 'Aditya']) {
-    const response = await call(uploadRequest({ name }), env);
-    assert.equal(response.status, 403);
-    assert.match((await response.json()).error, /intern cohort/);
-  }
-  assert.equal(env.objects.size, 0);
-  assert.equal(env.database.prepare('SELECT COUNT(*) AS count FROM artworks').get().count, 0);
-});
-
-test('cohort spelling is canonicalized for consistent albums and success messages', async (t) => {
-  const env = localEnv(t);
-  const response = await call(uploadRequest({ name: '  aditya   ch  ' }), env);
-  assert.equal(response.status, 201);
-  assert.equal((await response.json()).name, 'Aditya CH');
-});
-
 test('GIF uploads store one animated image and serve it with the correct type', async (t) => {
   const env = localEnv(t);
   const file = readFileSync(new URL('./fixtures/animated.gif', import.meta.url));
-  const response = await call(uploadRequest({ file, type: 'image/gif' }), env);
+  const response = await call(uploadRequest({ file, type: 'image/gif' }), env, intern);
   assert.equal(response.status, 201);
   const artwork = await response.json();
   assert.match(artwork.image, /\.webp$/);
@@ -318,7 +573,7 @@ test('GIF uploads store one animated image and serve it with the correct type', 
 test('original GIF fallback remains viewable through the image route', async (t) => {
   const env = localEnv(t);
   const file = readFileSync(new URL('./fixtures/tiny.gif', import.meta.url));
-  const response = await call(uploadRequest({ file, type: 'image/gif' }), env);
+  const response = await call(uploadRequest({ file, type: 'image/gif' }), env, intern);
   assert.equal(response.status, 201);
   const artwork = await response.json();
   assert.match(artwork.image, /\.gif$/);
@@ -332,8 +587,11 @@ test('fake, truncated, and MIME-mismatched GIFs are rejected without storing ima
   const gif = readFileSync(new URL('./fixtures/animated.gif', import.meta.url));
   const fake = Buffer.from('GIF89a invalid image;');
   for (const file of [png, fake, gif.subarray(0, gif.length - 10)]) {
-    assert.equal((await call(uploadRequest({ file, type: 'image/gif' }), env)).status, 400);
+    assert.equal((await call(uploadRequest({ file, type: 'image/gif' }), env, intern)).status, 400);
   }
-  assert.equal((await call(uploadRequest({ file: gif, type: 'image/png' }), env)).status, 400);
+  assert.equal(
+    (await call(uploadRequest({ file: gif, type: 'image/png' }), env, intern)).status,
+    400,
+  );
   assert.equal(env.objects.size, 0);
 });

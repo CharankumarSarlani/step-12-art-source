@@ -1,15 +1,12 @@
 # Dependencies and build output
 /node_modules/
-/dist/
+/.next/
 /coverage/
 
 # Local configuration
 .env
 .env.*
 !.env.example
-
-# Runtime artwork storage
-/data/
 
 # Operating system and package manager logs
 .DS_Store
@@ -20,9 +17,3 @@ yarn-error.log*
 
 # Temporary workflow reports
 /.workflow/
-
-# Neon project link, dependency installation, and deployment files
-/backend/node_modules/
-/backend/.neon
-/backend/.neon/
-/backend/.neon-build/

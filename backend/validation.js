@@ -1,4 +1,3 @@
-import { cohortName } from '../shared/intern-cohort.js';
 import { MAX_IMAGE_SIZE, FIELD_LIMITS } from '../shared/artwork-rules.js';
 
 export class RequestError extends Error {
@@ -8,22 +7,49 @@ export class RequestError extends Error {
   }
 }
 
+export function textField(value, key, required = false) {
+  if (value !== null && value !== undefined && typeof value !== 'string')
+    throw new RequestError(`Invalid ${key}.`);
+  const text = (value || '').trim();
+  if (text.length > FIELD_LIMITS[key])
+    throw new RequestError(`${key} must be ${FIELD_LIMITS[key]} characters or fewer.`);
+  if (required && !text) throw new RequestError(`A ${key} is required.`);
+  return text;
+}
+
+// The artist is taken from the signed-in session, so the form carries only the
+// artwork's own details.
 export function readFields(form) {
-  const fields = {};
-  for (const [key, limit] of Object.entries(FIELD_LIMITS)) {
-    const value = form.get(key);
-    if (value !== null && typeof value !== 'string') throw new RequestError(`Invalid ${key}.`);
-    fields[key] = (value || '').trim();
-    if (fields[key].length > limit)
-      throw new RequestError(`${key} must be ${limit} characters or fewer.`);
+  return {
+    title: textField(form.get('title'), 'title'),
+    description: textField(form.get('description'), 'description', true),
+  };
+}
+
+export function emailField(value) {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string') throw new RequestError('Invalid email address.');
+  const email = value.trim().toLowerCase();
+  if (!email) return null;
+  // Deliberately permissive: this only rejects obvious mistakes. Whether the
+  // address is real is settled by Google, not by a pattern.
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    throw new RequestError('Enter a valid email address.');
+  return email;
+}
+
+export async function readJson(request) {
+  if (!request.headers.get('Content-Type')?.includes('application/json'))
+    throw new RequestError('Send the change as JSON.');
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    throw new RequestError('The request could not be read.');
   }
-  if (!fields.name || !fields.description)
-    throw new RequestError('Your name and description are required.');
-  const intern = cohortName(fields.name);
-  if (!intern)
-    throw new RequestError('Select a name from the intern cohort to upload artwork.', 403);
-  fields.name = intern;
-  return fields;
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    throw new RequestError('The request could not be read.');
+  return body;
 }
 
 export async function readImage(form) {
