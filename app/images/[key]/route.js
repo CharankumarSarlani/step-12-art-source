@@ -1,8 +1,8 @@
 import { gallery } from '../../../lib/gallery.js';
+import { currentIntern } from '../../../lib/session.js';
 
-// Images are public and immutable, so this route needs no session lookup.
 export async function GET(request) {
-  return gallery().fetch(request);
+  return gallery().fetch(request, await currentIntern());
 }
 
 export const dynamic = 'force-dynamic';

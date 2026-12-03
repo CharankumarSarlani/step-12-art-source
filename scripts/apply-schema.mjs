@@ -1,5 +1,5 @@
 // Creates or updates every table the app needs. Safe to run repeatedly:
-// the schema files use IF NOT EXISTS and migrate.sql only adds missing columns.
+// the schema files use IF NOT EXISTS and migrations are additive.
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 
@@ -13,11 +13,15 @@ if (!process.env.DATABASE_URL) {
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
 try {
+  await client.query('BEGIN');
   for (const file of FILES) {
     const sql = readFileSync(new URL(`../backend/${file}`, import.meta.url), 'utf8');
     await client.query(sql);
-    console.log(`Applied ${file}`);
   }
+  await client.query('COMMIT');
+} catch (error) {
+  await client.query('ROLLBACK');
+  throw error;
 } finally {
   await client.end();
 }

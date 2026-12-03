@@ -29,7 +29,7 @@ function GalleryContent({
   onUpload,
   onArtworkSelect,
 }) {
-  if (loading) {
+  if (loading && !artworks.length) {
     return (
       <div className="loading" role="status">
         Opening the gallery…
@@ -50,7 +50,7 @@ function GalleryContent({
     );
   }
 
-  if (!albums.length) return <EmptyAlbums onUpload={onUpload} />;
+  if (!albums.length) return error ? null : <EmptyAlbums onUpload={onUpload} />;
   return <AlbumGrid albums={albums} onArtistSelect={onArtistSelect} />;
 }
 

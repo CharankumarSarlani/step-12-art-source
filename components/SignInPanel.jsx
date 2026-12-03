@@ -32,8 +32,7 @@ export default function SignInPanel() {
           Sign in to upload<span>.</span>
         </h1>
         <p className="muted">
-          Use the Google account your organizer has on file. Browsing the gallery needs no
-          sign-in.
+          Use the Google account your organizer has on file. Browsing the gallery needs no sign-in.
         </p>
         {message && (
           <p className="error" role="alert">
@@ -61,9 +60,7 @@ export default function SignInPanel() {
           </svg>
           <span>Continue with Google</span>
         </button>
-        <p className="form-note">
-          We use your Google account only to identify you in the gallery.
-        </p>
+        <p className="form-note">We use your Google account only to identify you in the gallery.</p>
         <Link className="link-button" href="/">
           Back to the gallery
         </Link>
