@@ -36,7 +36,12 @@ function environment() {
     databaseClient: {
       async query(sql, params = []) {
         const statement = database.prepare(sql.replace('$1::bigint', 'CAST($1 AS INTEGER)'));
-        const values = Object.fromEntries(params.map((value, index) => [`$${index + 1}`, value]));
+        const values = Object.fromEntries(
+          params.map((value, index) => [
+            `$${index + 1}`,
+            typeof value === 'boolean' ? Number(value) : value,
+          ]),
+        );
         return { rows: statement.all(values) };
       },
     },
@@ -121,7 +126,7 @@ test('a signed-in intern uploads, and the artwork is then publicly listed and se
   assert.match(artwork.image, /\.webp$/);
   assert.equal(image.headers.get('Content-Type'), 'image/webp');
   assert.equal(image.headers.get('X-Content-Type-Options'), 'nosniff');
-  assert.match(image.headers.get('Cache-Control'), /immutable/);
+  assert.equal(image.headers.get('Cache-Control'), 'private, no-store');
   const bytes = Buffer.from(await image.arrayBuffer());
   assert.ok(bytes.length < png.length);
   assert.equal((await sharp(bytes).metadata()).format, 'webp');
@@ -338,8 +343,12 @@ test('an admin hides and unhides artwork, and hidden work leaves the public list
 
   const publicList = await (await call(new Request(`${api}/api/artworks`), env)).json();
   assert.deepEqual(publicList.artworks, []);
-  // The image itself stays served, so an existing link does not break.
-  assert.equal((await call(new Request(artwork.image), env)).status, 200);
+  const hiddenImage = await call(new Request(artwork.image), env);
+  assert.equal(hiddenImage.status, 404);
+  assert.equal(hiddenImage.headers.get('Cache-Control'), 'no-store');
+  const organizerImage = await call(new Request(artwork.image), env, admin);
+  assert.equal(organizerImage.status, 200);
+  assert.equal(organizerImage.headers.get('Cache-Control'), 'private, no-store');
 
   const adminList = await (
     await call(new Request(`${api}/api/artworks?include=hidden`), env, admin)
@@ -350,10 +359,20 @@ test('an admin hides and unhides artwork, and hidden work leaves the public list
     await call(new Request(`${api}/api/artworks?include=hidden`), env, intern)
   ).json();
   assert.deepEqual(internList.artworks, []);
+  const suspendedAdmin = { ...admin, suspendedAt: '2026-12-03' };
+  const suspendedList = await (
+    await call(new Request(`${api}/api/artworks?include=hidden`), env, suspendedAdmin)
+  ).json();
+  assert.deepEqual(suspendedList.artworks, []);
 
-  await call(jsonRequest(`/api/admin/artworks/${artwork.id}`, 'PATCH', { hidden: false }), env, admin);
+  await call(
+    jsonRequest(`/api/admin/artworks/${artwork.id}`, 'PATCH', { hidden: false }),
+    env,
+    admin,
+  );
   const restored = await (await call(new Request(`${api}/api/artworks`), env)).json();
   assert.equal(restored.artworks.length, 1);
+  assert.equal((await call(new Request(artwork.image), env)).status, 200);
 });
 
 test('an admin edits the title, description and credited artist', async (t) => {
@@ -397,8 +416,13 @@ test('artwork edits are validated and unknown artwork is a 404', async (t) => {
   }
   const missing = crypto.randomUUID();
   assert.equal(
-    (await call(jsonRequest(`/api/admin/artworks/${missing}`, 'PATCH', { hidden: true }), env, admin))
-      .status,
+    (
+      await call(
+        jsonRequest(`/api/admin/artworks/${missing}`, 'PATCH', { hidden: true }),
+        env,
+        admin,
+      )
+    ).status,
     404,
   );
 });
@@ -548,6 +572,11 @@ test('small original PNGs and previously uploaded JPEGs still serve correctly', 
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), original);
   const oldKey = `${crypto.randomUUID()}.jpg`;
   await env.storage.put(oldKey, jpeg, 'image/jpeg');
+  env.database
+    .prepare(
+      'INSERT INTO artworks (id, name, description, image_key, created_at) VALUES (?, ?, ?, ?, ?)',
+    )
+    .run(crypto.randomUUID(), 'Example Artist', 'Previously published', oldKey, '2026-11-10');
   const oldImage = await call(new Request(`${api}/images/${oldKey}`), env);
   assert.equal(oldImage.headers.get('Content-Type'), 'image/jpeg');
   assert.deepEqual(Buffer.from(await oldImage.arrayBuffer()), jpeg);

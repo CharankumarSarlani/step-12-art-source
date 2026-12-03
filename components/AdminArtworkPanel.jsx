@@ -1,11 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import {
-  deleteArtwork,
-  fetchModeratableArtworks,
-  updateArtwork,
-} from '@/lib/artwork-client.js';
+import { deleteArtwork, fetchModeratableArtworks, updateArtwork } from '@/lib/artwork-client.js';
 import { FIELD_LIMITS } from '@/shared/artwork-rules.js';
 import { INTERN_NAMES } from '@/shared/intern-cohort.js';
 

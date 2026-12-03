@@ -7,10 +7,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
     "test": "node --test tests/*.test.mjs",
-    "format": "prettier --write app components lib backend shared scripts tests next.config.mjs package.json README.md",
-    "format:check": "prettier --check app components lib backend shared scripts tests next.config.mjs package.json README.md",
+    "format": "prettier --write app components lib backend hooks shared scripts tests .github next.config.mjs package.json README.md",
+    "format:check": "prettier --check app components lib backend hooks shared scripts tests .github next.config.mjs package.json README.md",
     "db:schema": "node scripts/apply-schema.mjs",
     "seed:admin": "node scripts/seed-admin.mjs",
     "docker:up": "docker compose up --build",
@@ -31,6 +30,7 @@
     "node": ">=24"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "prettier": "2.8.8"
   }
 }

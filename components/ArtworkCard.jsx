@@ -1,17 +1,18 @@
 import Icon from './Icon.jsx';
 import { initials } from '@/lib/artworks.js';
 export default function ArtworkCard({ artwork, onOpen, index }) {
+  const title = artwork.title?.trim() || 'Untitled artwork';
   return (
     <article className="art-card" style={{ animationDelay: `${index * 50}ms` }}>
       <button
         className="art-card-open"
         onClick={() => onOpen(artwork)}
-        aria-label={`View ${artwork.title} by ${artwork.name}`}
+        aria-label={`View ${title} by ${artwork.name}`}
       />
       <div className="art-image">
         <img
           src={artwork.image}
-          alt={artwork.title}
+          alt={title}
           loading="lazy"
           onError={(event) => {
             event.currentTarget.style.display = 'none';
@@ -28,7 +29,7 @@ export default function ArtworkCard({ artwork, onOpen, index }) {
       </div>
       <div className="art-info">
         <div className="art-heading">
-          <h3>{artwork.title}</h3>
+          <h3>{title}</h3>
           {!artwork.sample && (
             <span className="date">
               {new Date(artwork.createdAt).toLocaleDateString(undefined, {

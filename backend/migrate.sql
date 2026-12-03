@@ -1,16 +1,8 @@
--- Brings an already-deployed database up to the schema in schema.sql.
--- PostgreSQL only, and safe to run repeatedly. CREATE TABLE IF NOT EXISTS
--- cannot add columns to a table that already exists, so they are added here.
-
+-- Add columns before indexing them so this also works on the original database.
 ALTER TABLE artworks ADD COLUMN IF NOT EXISTS owner_name TEXT;
 ALTER TABLE artworks ADD COLUMN IF NOT EXISTS hidden_at TEXT;
 
--- Give existing artwork an owner by matching the credited name to a cohort
--- member, so earlier uploads become editable by the intern who made them.
--- Rows whose name matches nobody stay unowned and admin-only, which is correct:
--- guessing would hand someone else's work to the wrong account.
-UPDATE artworks
-SET owner_name = interns.name
-FROM interns
-WHERE artworks.owner_name IS NULL
-  AND lower(artworks.name) = lower(interns.name);
+-- Legacy uploads used a shared code. Preserve display credit without assigning
+-- ownership to any user based on an unauthenticated name.
+CREATE INDEX IF NOT EXISTS artworks_visible ON artworks (sequence) WHERE hidden_at IS NULL;
+CREATE INDEX IF NOT EXISTS artworks_owner ON artworks (owner_name);

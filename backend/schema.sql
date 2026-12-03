@@ -30,7 +30,3 @@ CREATE TABLE IF NOT EXISTS interns (
   suspended_at TEXT,
   created_at TEXT NOT NULL
 );
-
--- The public gallery lists only visible artwork, newest first.
-CREATE INDEX IF NOT EXISTS artworks_visible ON artworks (sequence) WHERE hidden_at IS NULL;
-CREATE INDEX IF NOT EXISTS artworks_owner ON artworks (owner_name);

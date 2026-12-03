@@ -113,10 +113,7 @@ export default function AdminInternsPanel() {
 
       <ul className="admin-list">
         {interns.map((intern) => (
-          <li
-            key={intern.id}
-            className={intern.suspendedAt ? 'admin-row hidden-row' : 'admin-row'}
-          >
+          <li key={intern.id} className={intern.suspendedAt ? 'admin-row hidden-row' : 'admin-row'}>
             <div className="admin-row-main">
               <h3>
                 {intern.name}

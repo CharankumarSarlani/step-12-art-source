@@ -38,7 +38,7 @@ export default function LatestArtworks({
   onUpload,
   onArtworkSelect,
 }) {
-  const collection = artworks.length ? artworks : examples;
+  const collection = artworks.length || !showSampleNotice ? artworks : examples;
   const visibleArtworks = selectedArtist
     ? artworks.filter((artwork) => artwork.name.toLowerCase() === selectedArtist.toLowerCase())
     : collection;

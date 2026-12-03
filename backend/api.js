@@ -29,6 +29,8 @@ function requireAdmin(viewer) {
   return viewer;
 }
 
+const canModerate = (viewer) => Boolean(viewer?.isAdmin && !viewer.suspendedAt);
+
 function artworkFromRow(row, origin) {
   return {
     id: row.id,
@@ -54,11 +56,17 @@ function internFromRow(row) {
 
 async function listArtworks(url, env, viewer) {
   const cursor = url.searchParams.get('cursor') || MAX_CURSOR;
-  if (!/^\d{1,19}$/.test(cursor)) throw new RequestError('Invalid gallery page.');
+  if (
+    !/^[1-9]\d{0,18}$/.test(cursor) ||
+    (cursor.length === MAX_CURSOR.length && cursor > MAX_CURSOR)
+  )
+    throw new RequestError('Invalid gallery page.');
   // Hidden artwork is visible only to an admin who asks for it explicitly.
-  const includeHidden = url.searchParams.get('include') === 'hidden' && viewer?.isAdmin;
+  const includeHidden = url.searchParams.get('include') === 'hidden' && canModerate(viewer);
   const { rows: results } = await env.database.query(
-    `SELECT * FROM artworks WHERE sequence < $1::bigint${includeHidden ? '' : ' AND hidden_at IS NULL'} ORDER BY sequence DESC LIMIT $2`,
+    `SELECT * FROM artworks WHERE sequence < $1::bigint${
+      includeHidden ? '' : ' AND hidden_at IS NULL'
+    } ORDER BY sequence DESC LIMIT $2`,
     [cursor, PAGE_SIZE + 1],
   );
   const rows = results.slice(0, PAGE_SIZE);
@@ -101,16 +109,22 @@ async function saveArtwork(request, url, env, viewer) {
   );
 }
 
-async function serveImage(url, env) {
+async function serveImage(url, env, viewer) {
   const key = url.pathname.slice('/images/'.length);
   if (!/^[0-9a-f-]{36}\.(png|jpg|webp|gif)$/.test(key))
+    return json({ error: 'Image not found.' }, 404);
+  const { rows } = await env.database.query('SELECT hidden_at FROM artworks WHERE image_key = $1', [
+    key,
+  ]);
+  if (!rows.length || (rows[0].hidden_at && !canModerate(viewer)))
     return json({ error: 'Image not found.' }, 404);
   const image = await env.storage.get(key);
   if (!image) return json({ error: 'Image not found.' }, 404);
   const headers = new Headers();
   headers.set('Content-Type', image.headers.get('Content-Type'));
   if (image.headers.has('ETag')) headers.set('ETag', image.headers.get('ETag'));
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  // Re-check visibility on each load; browser/shared caches cannot honor a later hide.
+  headers.set('Cache-Control', 'private, no-store');
   return new Response(image.body, { headers });
 }
 
@@ -261,7 +275,7 @@ async function route(request, env, viewer) {
     if (method === 'PATCH') return editIntern(request, env, intern[1]);
     return json({ error: 'Method not allowed.' }, 405);
   }
-  if (pathname.startsWith('/images/') && method === 'GET') return serveImage(url, env);
+  if (pathname.startsWith('/images/') && method === 'GET') return serveImage(url, env, viewer);
   return json({ error: 'Not found.' }, 404);
 }
 
@@ -284,8 +298,7 @@ export function createGalleryApi(env) {
         );
       }
       response.headers.set('X-Content-Type-Options', 'nosniff');
-      if (request.method !== 'GET' || !request.url.includes('/images/'))
-        response.headers.set('Cache-Control', 'no-store');
+      if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control', 'no-store');
       return response;
     },
   };
