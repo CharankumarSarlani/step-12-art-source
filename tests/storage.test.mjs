@@ -26,6 +26,7 @@ test('storage uses path-style signed requests and preserves uploaded bytes and M
   assert.equal(calls[0].options.method, 'PUT');
   assert.equal(calls[0].options.body, bytes);
   assert.equal(calls[0].options.headers['Content-Type'], 'image/png');
+  assert.equal(calls[0].options.headers['Content-Length'], '3');
   assert.ok(calls[0].options.signal instanceof AbortSignal);
   assert.equal(await (await storage.get('image.png')).text(), 'image');
   await storage.delete('image.png');
