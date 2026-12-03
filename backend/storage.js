@@ -19,7 +19,7 @@ export function createStorage(client, endpoint, bucket = 'artworks') {
     async put(key, bytes, type) {
       const response = await request(key, {
         method: 'PUT',
-        headers: { 'Content-Type': type },
+        headers: { 'Content-Type': type, 'Content-Length': String(bytes.byteLength) },
         body: bytes,
       });
       if (!response.ok) throw new Error(`Image upload failed (${response.status}).`);
