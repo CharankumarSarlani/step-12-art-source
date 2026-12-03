@@ -31,13 +31,18 @@ function requireAdmin(viewer) {
 
 const canModerate = (viewer) => Boolean(viewer?.isAdmin && !viewer.suspendedAt);
 
-function artworkFromRow(row, origin) {
+// Resolve image links in the browser, not against the server's bind address.
+function imagePath(key) {
+  return `/images/${key}`;
+}
+
+function artworkFromRow(row) {
   return {
     id: row.id,
     name: row.name,
     title: row.title,
     description: row.description,
-    image: `${origin}/images/${row.image_key}`,
+    image: imagePath(row.image_key),
     createdAt: row.created_at,
     owner: row.owner_name || null,
     hidden: Boolean(row.hidden_at),
@@ -71,12 +76,12 @@ async function listArtworks(url, env, viewer) {
   );
   const rows = results.slice(0, PAGE_SIZE);
   return json({
-    artworks: rows.map((row) => artworkFromRow(row, url.origin)),
+    artworks: rows.map(artworkFromRow),
     nextCursor: results.length > PAGE_SIZE ? String(rows.at(-1).sequence) : null,
   });
 }
 
-async function saveArtwork(request, url, env, viewer) {
+async function saveArtwork(request, env, viewer) {
   const intern = requireViewer(viewer);
   const form = await readForm(request);
   const fields = readFields(form);
@@ -100,7 +105,7 @@ async function saveArtwork(request, url, env, viewer) {
       name: intern.name,
       title: fields.title,
       description: fields.description,
-      image: `${url.origin}/images/${key}`,
+      image: imagePath(key),
       createdAt,
       owner: intern.name,
       hidden: false,
@@ -148,7 +153,7 @@ async function findArtwork(env, id) {
   return rows[0];
 }
 
-async function editArtwork(request, url, env, id) {
+async function editArtwork(request, env, id) {
   const row = await findArtwork(env, id);
   const body = await readJson(request);
   const updates = [];
@@ -172,7 +177,7 @@ async function editArtwork(request, url, env, id) {
     `UPDATE artworks SET ${updates.join(', ')} WHERE id = $${values.length} RETURNING *`,
     values,
   );
-  return json({ artwork: artworkFromRow(rows[0], url.origin) });
+  return json({ artwork: artworkFromRow(rows[0]) });
 }
 
 async function deleteArtwork(env, id) {
@@ -255,7 +260,7 @@ async function route(request, env, viewer) {
 
   if (pathname === '/api/artworks') {
     if (method === 'GET') return listArtworks(url, env, viewer);
-    if (method === 'POST') return saveArtwork(request, url, env, viewer);
+    if (method === 'POST') return saveArtwork(request, env, viewer);
     return json({ error: 'Method not allowed.' }, 405);
   }
   if (pathname === '/api/me' && method === 'GET') return describeViewer(viewer);
@@ -266,7 +271,7 @@ async function route(request, env, viewer) {
   }
   const artwork = pathname.match(ADMIN_ARTWORK);
   if (artwork) {
-    if (method === 'PATCH') return editArtwork(request, url, env, artwork[1]);
+    if (method === 'PATCH') return editArtwork(request, env, artwork[1]);
     if (method === 'DELETE') return deleteArtwork(env, artwork[1]);
     return json({ error: 'Method not allowed.' }, 405);
   }

@@ -120,9 +120,11 @@ test('a signed-in intern uploads, and the artwork is then publicly listed and se
   assert.equal(artwork.title, '');
   assert.equal(artwork.hidden, false);
   assert.equal(env.objects.size, 1);
-  const list = await call(new Request(`${api}/api/artworks`), env);
+  // A hosting proxy can give the server a different origin than the browser uses.
+  const list = await call(new Request('https://0.0.0.0:3000/api/artworks'), env);
   assert.deepEqual((await list.json()).artworks, [artwork]);
-  const image = await call(new Request(artwork.image), env);
+  assert.match(artwork.image, /^\/images\/[0-9a-f-]{36}\.webp$/);
+  const image = await call(new Request(new URL(artwork.image, api)), env);
   assert.match(artwork.image, /\.webp$/);
   assert.equal(image.headers.get('Content-Type'), 'image/webp');
   assert.equal(image.headers.get('X-Content-Type-Options'), 'nosniff');
@@ -343,10 +345,10 @@ test('an admin hides and unhides artwork, and hidden work leaves the public list
 
   const publicList = await (await call(new Request(`${api}/api/artworks`), env)).json();
   assert.deepEqual(publicList.artworks, []);
-  const hiddenImage = await call(new Request(artwork.image), env);
+  const hiddenImage = await call(new Request(new URL(artwork.image, api)), env);
   assert.equal(hiddenImage.status, 404);
   assert.equal(hiddenImage.headers.get('Cache-Control'), 'no-store');
-  const organizerImage = await call(new Request(artwork.image), env, admin);
+  const organizerImage = await call(new Request(new URL(artwork.image, api)), env, admin);
   assert.equal(organizerImage.status, 200);
   assert.equal(organizerImage.headers.get('Cache-Control'), 'private, no-store');
 
@@ -372,7 +374,7 @@ test('an admin hides and unhides artwork, and hidden work leaves the public list
   );
   const restored = await (await call(new Request(`${api}/api/artworks`), env)).json();
   assert.equal(restored.artworks.length, 1);
-  assert.equal((await call(new Request(artwork.image), env)).status, 200);
+  assert.equal((await call(new Request(new URL(artwork.image, api)), env)).status, 200);
 });
 
 test('an admin edits the title, description and credited artist', async (t) => {
@@ -390,6 +392,7 @@ test('an admin edits the title, description and credited artist', async (t) => {
   assert.equal(response.status, 200);
   const updated = (await response.json()).artwork;
   assert.equal(updated.title, 'Sunrise');
+  assert.equal(updated.image, artwork.image);
   assert.equal(updated.description, 'Reworked description');
   // Cohort spelling is restored so albums stay consistent.
   assert.equal(updated.name, 'Akshay');
@@ -439,7 +442,7 @@ test('deleting artwork removes both the row and the stored image', async (t) => 
   assert.equal(response.status, 200);
   assert.equal(env.objects.size, 0);
   assert.equal(env.database.prepare('SELECT COUNT(*) AS count FROM artworks').get().count, 0);
-  assert.equal((await call(new Request(artwork.image), env)).status, 404);
+  assert.equal((await call(new Request(new URL(artwork.image, api)), env)).status, 404);
 });
 
 // --- Admin: interns and roles ---------------------------------------------
@@ -543,7 +546,7 @@ test('JPEG uploads are optimized and served as WebP', async (t) => {
   assert.equal(response.status, 201);
   const artwork = await response.json();
   assert.match(artwork.image, /\.webp$/);
-  const image = await call(new Request(artwork.image), env);
+  const image = await call(new Request(new URL(artwork.image, api)), env);
   assert.equal(image.headers.get('Content-Type'), 'image/webp');
   const bytes = Buffer.from(await image.arrayBuffer());
   assert.ok(bytes.length < jpeg.length);
@@ -567,7 +570,7 @@ test('small original PNGs and previously uploaded JPEGs still serve correctly', 
   const response = await call(uploadRequest({ file: original }), env, intern);
   const artwork = await response.json();
   assert.match(artwork.image, /\.png$/);
-  const image = await call(new Request(artwork.image), env);
+  const image = await call(new Request(new URL(artwork.image, api)), env);
   assert.equal(image.headers.get('Content-Type'), 'image/png');
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), original);
   const oldKey = `${crypto.randomUUID()}.jpg`;
@@ -590,7 +593,7 @@ test('GIF uploads store one animated image and serve it with the correct type', 
   const artwork = await response.json();
   assert.match(artwork.image, /\.webp$/);
   assert.equal(env.objects.size, 1);
-  const image = await call(new Request(artwork.image), env);
+  const image = await call(new Request(new URL(artwork.image, api)), env);
   assert.equal(image.headers.get('Content-Type'), 'image/webp');
   const metadata = await sharp(Buffer.from(await image.arrayBuffer()), {
     animated: true,
@@ -606,7 +609,7 @@ test('original GIF fallback remains viewable through the image route', async (t)
   assert.equal(response.status, 201);
   const artwork = await response.json();
   assert.match(artwork.image, /\.gif$/);
-  const image = await call(new Request(artwork.image), env);
+  const image = await call(new Request(new URL(artwork.image, api)), env);
   assert.equal(image.headers.get('Content-Type'), 'image/gif');
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), file);
 });
