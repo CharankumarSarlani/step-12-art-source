@@ -7,7 +7,7 @@ import AdminInternsPanel from './AdminInternsPanel.jsx';
 
 const TABS = [
   ['artwork', 'Artwork'],
-  ['interns', 'Interns'],
+  ['interns', 'People'],
 ];
 
 export default function AdminDashboard({ viewerName }) {

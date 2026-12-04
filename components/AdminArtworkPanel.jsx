@@ -1,12 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { deleteArtwork, fetchModeratableArtworks, updateArtwork } from '@/lib/artwork-client.js';
+import {
+  deleteArtwork,
+  fetchInterns,
+  fetchModeratableArtworks,
+  updateArtwork,
+} from '@/lib/artwork-client.js';
 import { FIELD_LIMITS } from '@/shared/artwork-rules.js';
-import { INTERN_NAMES } from '@/shared/intern-cohort.js';
 
 export default function AdminArtworkPanel() {
   const [artworks, setArtworks] = useState([]);
+  const [people, setPeople] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
@@ -17,7 +22,9 @@ export default function AdminArtworkPanel() {
     setLoading(true);
     setError('');
     try {
-      setArtworks(await fetchModeratableArtworks());
+      const [items, roster] = await Promise.all([fetchModeratableArtworks(), fetchInterns()]);
+      setArtworks(items);
+      setPeople(roster.interns.map(({ name }) => name));
     } catch (problem) {
       setError(problem.message);
     } finally {
@@ -123,7 +130,10 @@ export default function AdminArtworkPanel() {
                     />
                     <label htmlFor={`name-${artwork.id}`}>Credited artist</label>
                     <select id={`name-${artwork.id}`} name="name" defaultValue={artwork.name}>
-                      {INTERN_NAMES.map((name) => (
+                      {!people.includes(artwork.name) && (
+                        <option value={artwork.name}>{artwork.name}</option>
+                      )}
+                      {people.map((name) => (
                         <option key={name} value={name}>
                           {name}
                         </option>

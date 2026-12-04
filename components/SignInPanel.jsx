@@ -5,7 +5,7 @@ import { signIn } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 
 // NextAuth redirects here with ?error=AccessDenied when the sign-in callback
-// refuses an address that is not on the cohort allowlist. Saying so plainly
+// refuses an address that is not on the gallery roster. Saying so plainly
 // saves an intern from retrying a sign-in that can never succeed.
 const MESSAGES = {
   AccessDenied:

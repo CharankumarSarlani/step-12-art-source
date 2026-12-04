@@ -23,7 +23,7 @@ node --env-file=.env.local scripts/seed-admin.mjs
 npm run dev
 ```
 
-Open the gallery at `http://localhost:3000`. Use the organizer dashboard to approve the Google account of each intern. Set `SEED_ADMIN_NAME` and `SEED_ADMIN_EMAIL` to the intended organizer before running the seed script. Do not commit credentials, roster emails, database exports, or image backups.
+Open the gallery at `http://localhost:3000`. In the organizer dashboard, open **People → Add person** to approve a Google account and choose its role. Existing roster entries remain unchanged; a fresh database starts with only the seeded organizer. Set `SEED_ADMIN_NAME` and `SEED_ADMIN_EMAIL` to the intended organizer before running the seed script. Do not commit credentials, roster emails, database exports, or image backups.
 
 ## Stage before deploying
 

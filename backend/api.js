@@ -8,7 +8,6 @@ import {
   textField,
   emailField,
 } from './validation.js';
-import { cohortName } from '../shared/intern-cohort.js';
 
 const PAGE_SIZE = 100;
 const MAX_CURSOR = '9223372036854775807';
@@ -167,9 +166,19 @@ async function editArtwork(request, env, id) {
   if (body.description !== undefined)
     set('description', textField(body.description, 'description', true));
   if (body.name !== undefined) {
-    const corrected = cohortName(String(body.name));
-    if (!corrected) throw new RequestError('Credit the artwork to a name from the cohort.');
-    set('name', corrected);
+    const requested = textField(body.name, 'name', true);
+    if (requested !== row.name) {
+      const { rows } = await env.database.query(
+        'SELECT name FROM interns WHERE LOWER(name) = LOWER($1) ORDER BY name LIMIT 2',
+        [requested],
+      );
+      const match = rows.find(({ name }) => name === requested) || (rows.length === 1 && rows[0]);
+      if (!match) throw new RequestError('Choose a credited artist from the roster.');
+      set('name', match.name);
+    } else {
+      // A previously credited artist need not still be on the roster.
+      set('name', row.name);
+    }
   }
   if (!updates.length) throw new RequestError('Nothing to change.');
   values.push(row.id);
@@ -196,52 +205,109 @@ async function listInterns(env) {
   return json({ interns: rows.map(internFromRow) });
 }
 
-async function addIntern(request, env) {
-  const body = await readJson(request);
-  const name = cohortName(String(body.name || ''));
-  if (!name) throw new RequestError('Add a name from the intern cohort.');
-  const email = emailField(body.email);
-  const { rows } = await env.database.query(
-    'INSERT INTO interns (name, email, is_admin, created_at) VALUES ($1, $2, $3, $4) RETURNING *',
-    [name, email, Boolean(body.isAdmin), now()],
-  );
-  return json({ intern: internFromRow(rows[0]) }, 201);
+// Serialize roster writes so two organizers cannot both remove the other's
+// access after each reading the same count of active organizers.
+async function writeRoster(database, run) {
+  const client = await database.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('LOCK TABLE interns IN SHARE ROW EXCLUSIVE MODE');
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    if (error.code === '23505')
+      throw new RequestError('That name or Google account email is already on the roster.', 409);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
-async function remainingAdmins(env, excludeId) {
-  const { rows } = await env.database.query(
-    'SELECT COUNT(*) AS count FROM interns WHERE is_admin = true AND suspended_at IS NULL AND id <> $1',
-    [excludeId],
-  );
-  return Number(rows[0].count);
+function roleFlag(value, message) {
+  if (typeof value !== 'boolean') throw new RequestError(message);
+  return value;
+}
+
+async function addIntern(request, env) {
+  const body = await readJson(request);
+  const name = textField(body.name, 'name', true).replace(/\s+/g, ' ');
+  const email = emailField(body.email ?? null);
+  if (!email) throw new RequestError('A Google account email is required.');
+  const isAdmin = body.isAdmin === undefined ? false : roleFlag(body.isAdmin, 'Invalid role.');
+  const person = await writeRoster(env.database, async (client) => {
+    const { rows: matches } = await client.query(
+      'SELECT id FROM interns WHERE LOWER(name) = LOWER($1) OR LOWER(email) = $2',
+      [name, email],
+    );
+    if (matches.length)
+      throw new RequestError('That name or Google account email is already on the roster.', 409);
+    const { rows } = await client.query(
+      'INSERT INTO interns (name, email, is_admin, created_at) VALUES ($1, $2, $3, $4) RETURNING *',
+      [name, email, isAdmin, now()],
+    );
+    return internFromRow(rows[0]);
+  });
+  return json({ intern: person }, 201);
 }
 
 async function editIntern(request, env, id) {
-  if (!/^\d{1,19}$/.test(id)) throw new RequestError('Unknown intern.', 404);
-  const { rows: found } = await env.database.query('SELECT * FROM interns WHERE id = $1', [id]);
-  if (!found.length) throw new RequestError('Unknown intern.', 404);
+  if (!/^[1-9]\d{0,18}$/.test(id) || (id.length === MAX_CURSOR.length && id > MAX_CURSOR))
+    throw new RequestError('Unknown person.', 404);
   const body = await readJson(request);
   const updates = [];
   const values = [];
   const set = (column, value) => {
     values.push(value);
-    updates.push(`${column} = $${values.length}`);
+    updates.push(column + ' = $' + values.length);
   };
-  if (body.email !== undefined) set('email', emailField(body.email));
-  if (body.isAdmin !== undefined) set('is_admin', Boolean(body.isAdmin));
-  if (body.suspended !== undefined) set('suspended_at', body.suspended ? now() : null);
+  const email = body.email === undefined ? undefined : emailField(body.email);
+  if (email !== undefined) set('email', email);
+  if (body.isAdmin !== undefined) set('is_admin', roleFlag(body.isAdmin, 'Invalid role.'));
+  if (body.suspended !== undefined)
+    set('suspended_at', roleFlag(body.suspended, 'Invalid access status.') ? now() : null);
   if (!updates.length) throw new RequestError('Nothing to change.');
-  // Losing the last admin locks everyone out of the dashboard, recoverable only
-  // by running the seed script against the database.
-  const losingAdmin = body.isAdmin === false || body.suspended === true;
-  if (losingAdmin && Boolean(found[0].is_admin) && (await remainingAdmins(env, id)) === 0)
-    throw new RequestError('Promote another organizer before removing the last one.', 409);
-  values.push(id);
-  const { rows } = await env.database.query(
-    `UPDATE interns SET ${updates.join(', ')} WHERE id = $${values.length} RETURNING *`,
-    values,
-  );
-  return json({ intern: internFromRow(rows[0]) });
+
+  const person = await writeRoster(env.database, async (client) => {
+    const { rows: found } = await client.query('SELECT * FROM interns WHERE id = $1', [id]);
+    if (!found.length) throw new RequestError('Unknown person.', 404);
+    const current = found[0];
+    if (email && email !== current.email) {
+      const { rows } = await client.query(
+        'SELECT id FROM interns WHERE LOWER(email) = $1 AND id <> $2',
+        [email, id],
+      );
+      if (rows.length)
+        throw new RequestError('That Google account email is already on the roster.', 409);
+    }
+
+    const nextAdmin = body.isAdmin ?? Boolean(current.is_admin);
+    const nextEmail = email === undefined ? current.email : email;
+    const nextSuspended = body.suspended ?? Boolean(current.suspended_at);
+    const wasActiveAdmin = current.is_admin && current.email && !current.suspended_at;
+    // Don't allow the last working organizer login to be removed or swapped.
+    if (wasActiveAdmin && (!nextAdmin || nextSuspended || nextEmail !== current.email)) {
+      const { rows } = await client.query(
+        'SELECT COUNT(*) AS count FROM interns WHERE is_admin = true AND email IS NOT NULL AND suspended_at IS NULL AND id <> $1',
+        [id],
+      );
+      if (Number(rows[0].count) === 0)
+        throw new RequestError(
+          'Add another organizer before changing the last organizer’s access.',
+          409,
+        );
+    }
+    if (nextAdmin && !nextEmail)
+      throw new RequestError('An organizer needs a Google account email.');
+    values.push(id);
+    const { rows } = await client.query(
+      'UPDATE interns SET ' + updates.join(', ') + ' WHERE id = $' + values.length + ' RETURNING *',
+      values,
+    );
+    return internFromRow(rows[0]);
+  });
+  return json({ intern: person });
 }
 
 // --- Routing ---------------------------------------------------------------

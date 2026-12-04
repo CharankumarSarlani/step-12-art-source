@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS artworks (
 -- cannot collide with the NextAuth adapter's `users` table.
 CREATE TABLE IF NOT EXISTS interns (
   id BIGSERIAL PRIMARY KEY,
-  -- Cohort spelling, and the canonical display name for albums.
+  -- Canonical display name used for credits, ownership, and albums.
   name TEXT NOT NULL UNIQUE,
   -- NULL until the organizer records it; sign-in is refused until then.
   -- Postgres and SQLite both treat NULLs as distinct under UNIQUE.
