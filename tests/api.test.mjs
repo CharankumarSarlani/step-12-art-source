@@ -30,21 +30,27 @@ function environment() {
   const schema = readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8');
   database.exec(schema.replaceAll('BIGSERIAL PRIMARY KEY', 'INTEGER PRIMARY KEY AUTOINCREMENT'));
   const objects = new Map();
+  const databaseClient = {
+    async query(sql, params = []) {
+      // SQLite already serializes writes to its in-memory connection.
+      if (sql.startsWith('LOCK TABLE')) return { rows: [] };
+      const statement = database.prepare(sql.replace('$1::bigint', 'CAST($1 AS INTEGER)'));
+      const values = Object.fromEntries(
+        params.map((value, index) => [
+          `$${index + 1}`,
+          typeof value === 'boolean' ? Number(value) : value,
+        ]),
+      );
+      return { rows: statement.all(values) };
+    },
+    async connect() {
+      return { query: this.query, release() {} };
+    },
+  };
   return {
     database,
     objects,
-    databaseClient: {
-      async query(sql, params = []) {
-        const statement = database.prepare(sql.replace('$1::bigint', 'CAST($1 AS INTEGER)'));
-        const values = Object.fromEntries(
-          params.map((value, index) => [
-            `$${index + 1}`,
-            typeof value === 'boolean' ? Number(value) : value,
-          ]),
-        );
-        return { rows: statement.all(values) };
-      },
-    },
+    databaseClient,
     storage: {
       async put(key, bytes, type) {
         objects.set(key, { bytes, type });
@@ -380,11 +386,12 @@ test('an admin hides and unhides artwork, and hidden work leaves the public list
 test('an admin edits the title, description and credited artist', async (t) => {
   const env = localEnv(t);
   const artwork = await uploadOne(env);
+  addIntern(env, { name: 'New Artist', email: 'new-artist@example.com' });
   const response = await call(
     jsonRequest(`/api/admin/artworks/${artwork.id}`, 'PATCH', {
       title: 'Sunrise',
       description: 'Reworked description',
-      name: '  akshay  ',
+      name: '  new artist  ',
     }),
     env,
     admin,
@@ -394,8 +401,8 @@ test('an admin edits the title, description and credited artist', async (t) => {
   assert.equal(updated.title, 'Sunrise');
   assert.equal(updated.image, artwork.image);
   assert.equal(updated.description, 'Reworked description');
-  // Cohort spelling is restored so albums stay consistent.
-  assert.equal(updated.name, 'Akshay');
+  // Roster spelling is used so albums stay consistent.
+  assert.equal(updated.name, 'New Artist');
   // Re-crediting must not transfer ownership.
   assert.equal(updated.owner, 'Jyoshna');
 });
@@ -451,21 +458,23 @@ test('an admin lists, adds and updates interns', async (t) => {
   const env = localEnv(t);
   addIntern(env, { name: 'Aditya CH', email: 'admin@example.com', isAdmin: true });
   const added = await call(
-    jsonRequest('/api/admin/interns', 'POST', { name: 'jyoshna', email: 'Jyoshna@Example.com ' }),
+    jsonRequest('/api/admin/interns', 'POST', {
+      name: ' New   Artist ',
+      email: 'Artist@Example.com ',
+    }),
     env,
     admin,
   );
   assert.equal(added.status, 201);
   const created = (await added.json()).intern;
-  // Cohort spelling and lowercased email are stored.
-  assert.equal(created.name, 'Jyoshna');
-  assert.equal(created.email, 'jyoshna@example.com');
+  assert.equal(created.name, 'New Artist');
+  assert.equal(created.email, 'artist@example.com');
   assert.equal(created.isAdmin, false);
 
   const listed = await (await call(new Request(`${api}/api/admin/interns`), env, admin)).json();
   assert.deepEqual(
     listed.interns.map((person) => person.name),
-    ['Aditya CH', 'Jyoshna'],
+    ['Aditya CH', 'New Artist'],
   );
 
   const promoted = await call(
@@ -486,7 +495,9 @@ test('an admin lists, adds and updates interns', async (t) => {
 test('intern records are validated', async (t) => {
   const env = localEnv(t);
   for (const body of [
-    { name: 'Not In Cohort', email: 'a@b.com' },
+    { name: 'X'.repeat(81), email: 'a@b.com' },
+    { name: 'New Artist', email: 'a@b.com', isAdmin: 'false' },
+    { name: 'New Artist' },
     { name: 'Jyoshna', email: 'not-an-email' },
     { name: '', email: 'a@b.com' },
   ]) {
@@ -503,22 +514,74 @@ test('intern records are validated', async (t) => {
   );
 });
 
-test('an intern may be recorded before their email is known', async (t) => {
+test('legacy people can still receive a Google email, but email is required for new people', async (t) => {
   const env = localEnv(t);
+  addIntern(env, { name: 'Legacy Artist', email: null });
+  const legacy = env.database.prepare('SELECT id FROM interns').get();
   const response = await call(
-    jsonRequest('/api/admin/interns', 'POST', { name: 'Akshay', email: null }),
+    jsonRequest('/api/admin/interns', 'POST', { name: 'New Artist', email: null }),
     env,
     admin,
   );
-  assert.equal(response.status, 201);
-  assert.equal((await response.json()).intern.email, null);
+  assert.equal(response.status, 400);
+  const updated = await call(
+    jsonRequest('/api/admin/interns/' + legacy.id, 'PATCH', { email: 'Artist@Example.com' }),
+    env,
+    admin,
+  );
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).intern.email, 'artist@example.com');
+});
+
+test('organizers can be added directly, and duplicate names and emails are rejected', async (t) => {
+  const env = localEnv(t);
+  const post = (body) => call(jsonRequest('/api/admin/interns', 'POST', body), env, admin);
+  const original = await post({ name: 'New Organizer', email: 'new@example.com', isAdmin: true });
+  assert.equal(original.status, 201);
+  assert.equal((await original.json()).intern.isAdmin, true);
+  for (const candidate of [
+    { name: 'new   organizer', email: 'other@example.com' },
+    { name: 'Someone Else', email: 'NEW@example.com' },
+  ]) {
+    assert.equal((await post(candidate)).status, 409);
+  }
+  const second = await post({ name: 'New Artist', email: 'artist@example.com' });
+  const { intern: person } = await second.json();
+  const duplicateEdit = await call(
+    jsonRequest('/api/admin/interns/' + person.id, 'PATCH', { email: 'NEW@EXAMPLE.COM' }),
+    env,
+    admin,
+  );
+  assert.equal(duplicateEdit.status, 409);
+});
+
+test('saving an unchanged legacy credit does not transfer artwork ownership', async (t) => {
+  const env = localEnv(t);
+  const artwork = await uploadOne(env);
+  const response = await call(
+    jsonRequest('/api/admin/artworks/' + artwork.id, 'PATCH', {
+      title: 'Updated title',
+      name: artwork.name,
+    }),
+    env,
+    admin,
+  );
+  assert.equal(response.status, 200);
+  const { artwork: updated } = await response.json();
+  assert.equal(updated.name, artwork.name);
+  assert.equal(updated.owner, artwork.owner);
 });
 
 test('the last remaining admin cannot be demoted or suspended', async (t) => {
   const env = localEnv(t);
   addIntern(env, { name: 'Aditya CH', email: 'admin@example.com', isAdmin: true });
   const onlyAdmin = env.database.prepare('SELECT id FROM interns').get().id;
-  for (const body of [{ isAdmin: false }, { suspended: true }]) {
+  for (const body of [
+    { isAdmin: false },
+    { suspended: true },
+    { email: null },
+    { email: 'other@example.com' },
+  ]) {
     const response = await call(
       jsonRequest(`/api/admin/interns/${onlyAdmin}`, 'PATCH', body),
       env,

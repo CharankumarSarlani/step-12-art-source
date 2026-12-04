@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { addIntern, fetchInterns, updateIntern } from '@/lib/artwork-client.js';
-import InternPicker from './InternPicker.jsx';
+import { FIELD_LIMITS } from '@/shared/artwork-rules.js';
 
 export default function AdminInternsPanel() {
   const [interns, setInterns] = useState([]);
@@ -54,11 +54,15 @@ export default function AdminInternsPanel() {
   function submitNew(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const isAdmin = form.get('role') === 'organizer';
+    if (isAdmin && !window.confirm('Give this person access to manage the roster and artwork?'))
+      return;
     const element = event.currentTarget;
     return act('new', async () => {
       const { intern } = await addIntern({
         name: form.get('name'),
-        email: form.get('email') || null,
+        email: form.get('email'),
+        isAdmin,
       });
       setInterns((current) => [...current, intern].sort((a, b) => a.name.localeCompare(b.name)));
       element.reset();
@@ -66,7 +70,7 @@ export default function AdminInternsPanel() {
     });
   }
 
-  if (loading) return <p className="muted">Loading interns…</p>;
+  if (loading) return <p className="muted">Loading people…</p>;
 
   const withoutEmail = interns.filter((intern) => !intern.email).length;
 
@@ -87,17 +91,18 @@ export default function AdminInternsPanel() {
       {adding ? (
         <form className="admin-edit" onSubmit={submitNew}>
           <fieldset disabled={busyId === 'new'}>
-            <label htmlFor="artist-name">Cohort name</label>
-            <InternPicker />
-            <label htmlFor="new-email">Google address</label>
-            <input id="new-email" name="email" type="email" autoComplete="off" />
-            <p className="form-note">
-              The address may be left blank now and filled in later. Sign-in is refused until it is
-              recorded.
-            </p>
+            <label htmlFor="person-name">Display name</label>
+            <input id="person-name" name="name" required maxLength={FIELD_LIMITS.name} />
+            <label htmlFor="new-email">Google account email</label>
+            <input id="new-email" name="email" type="email" autoComplete="off" required />
+            <label htmlFor="new-role">Role</label>
+            <select id="new-role" name="role" defaultValue="intern">
+              <option value="intern">Intern</option>
+              <option value="organizer">Organiser</option>
+            </select>
             <div className="admin-actions">
               <button className="primary" type="submit">
-                Add to the list
+                Add person
               </button>
               <button className="ghost" type="button" onClick={() => setAdding(false)}>
                 Cancel
@@ -107,7 +112,7 @@ export default function AdminInternsPanel() {
         </form>
       ) : (
         <button className="primary" onClick={() => setAdding(true)}>
-          Add an intern
+          Add person
         </button>
       )}
 
@@ -117,7 +122,7 @@ export default function AdminInternsPanel() {
             <div className="admin-row-main">
               <h3>
                 {intern.name}
-                {intern.isAdmin && <span className="pill">Organizer</span>}
+                <span className="pill">{intern.isAdmin ? 'Organiser' : 'Intern'}</span>
                 {intern.suspendedAt && <span className="pill">Suspended</span>}
               </h3>
               <form className="admin-inline" onSubmit={(event) => saveEmail(event, intern)}>
@@ -142,7 +147,13 @@ export default function AdminInternsPanel() {
               <button
                 className="ghost"
                 disabled={busyId === intern.id}
-                onClick={() => change(intern, { isAdmin: !intern.isAdmin })}
+                onClick={() => {
+                  if (
+                    intern.isAdmin ||
+                    window.confirm('Give this person access to manage the roster and artwork?')
+                  )
+                    change(intern, { isAdmin: !intern.isAdmin });
+                }}
               >
                 {intern.isAdmin ? 'Remove organizer' : 'Make organizer'}
               </button>

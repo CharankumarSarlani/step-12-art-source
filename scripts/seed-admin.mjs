@@ -1,47 +1,54 @@
-// Puts the cohort on the allowlist and promotes the first organizer.
-//
-// An allowlist creates a chicken-and-egg problem: on a fresh database nobody is
-// recorded, so nobody can sign in, so nobody can record anyone. Setting
-// SEED_ADMIN_EMAIL breaks that cycle once; everything after is done in the
-// dashboard.
-//
-// Cohort members are seeded by name with no email address. Sign-in stays
-// refused for them until an organizer records the address they will use.
+// Bootstrap the first organizer on a fresh database. Add everyone else through
+// the dashboard; never overwrite a roster entry merely because names match.
 import pg from 'pg';
-import { INTERN_NAMES } from '../shared/intern-cohort.js';
+import { emailField, textField } from '../backend/validation.js';
 
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL is not set.');
   process.exit(1);
 }
 
+const email = emailField(process.env.SEED_ADMIN_EMAIL ?? null);
+if (!email) {
+  console.error('Set SEED_ADMIN_EMAIL to the first organizer’s Google account email.');
+  process.exit(1);
+}
+const name = textField(process.env.SEED_ADMIN_NAME || 'Organizer', 'name', true).replace(
+  /\s+/g,
+  ' ',
+);
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
-const createdAt = new Date().toISOString();
 
 try {
-  const { rowCount } = await client.query(
-    `INSERT INTO interns (name, created_at)
-     SELECT name, $2 FROM unnest($1::text[]) AS name
-     ON CONFLICT (name) DO NOTHING`,
-    [INTERN_NAMES, createdAt],
+  await client.query('BEGIN');
+  await client.query('LOCK TABLE interns IN SHARE ROW EXCLUSIVE MODE');
+  const { rows } = await client.query(
+    'SELECT is_admin, suspended_at FROM interns WHERE email = $1',
+    [email],
   );
-  console.log(`Cohort on the allowlist: ${INTERN_NAMES.length} names (${rowCount} added).`);
-
-  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
-  if (!email) {
-    console.log('SEED_ADMIN_EMAIL not set, so no organizer was promoted.');
+  if (rows.length) {
+    if (!rows[0].is_admin || rows[0].suspended_at)
+      throw new Error('The seed email is already on the roster without active organizer access.');
   } else {
-    const name = process.env.SEED_ADMIN_NAME?.trim() || 'Organizer';
-    await client.query(
-      `INSERT INTO interns (name, email, is_admin, created_at)
-       VALUES ($1, $2, true, $3)
-       ON CONFLICT (name)
-         DO UPDATE SET email = EXCLUDED.email, is_admin = true, suspended_at = NULL`,
-      [name, email, createdAt],
+    const { rows: roster } = await client.query(
+      'SELECT id FROM interns WHERE LOWER(name) = LOWER($1) OR (is_admin = true AND email IS NOT NULL AND suspended_at IS NULL) LIMIT 1',
+      [name],
     );
-    console.log(`Organizer ready: ${email} (${name}).`);
+    if (roster.length)
+      throw new Error(
+        'The roster already has this name or an active organizer. Manage access in People.',
+      );
+    await client.query(
+      'INSERT INTO interns (name, email, is_admin, created_at) VALUES ($1, $2, true, $3)',
+      [name, email, new Date().toISOString()],
+    );
   }
+  await client.query('COMMIT');
+  console.log('First organizer is ready.');
+} catch (error) {
+  await client.query('ROLLBACK');
+  throw error;
 } finally {
   await client.end();
 }
